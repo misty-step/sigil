@@ -24,6 +24,19 @@ async function sha256Hex(input: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+function formatWait(seconds: number): string {
+  if (seconds < 90) {
+    const s = Math.max(15, Math.round(seconds))
+    return `about ${s} seconds`
+  }
+  const mins = Math.max(1, Math.ceil(seconds / 60))
+  if (mins < 90) {
+    return mins === 1 ? 'about 1 minute' : `about ${mins} minutes`
+  }
+  const hours = Math.max(1, Math.round(mins / 60))
+  return hours === 1 ? 'about 1 hour' : `about ${hours} hours`
+}
+
 /**
  * Read-only pre-check against per-IP hourly/daily and global daily quotas in KV.
  * Raw IP addresses are hashed with a daily/salt scope before lookup so no PII is retained.
@@ -63,34 +76,37 @@ export async function checkGenerationLimit(
 
   if (globalCount >= GLOBAL_DAILY_LIMIT) {
     const nextDayMs = (dayBucket + 1) * 86_400_000
+    const retryAfterSeconds = Math.max(60, Math.ceil((nextDayMs - now) / 1000))
     return {
       allowed: false,
-      retryAfterSeconds: Math.max(60, Math.ceil((nextDayMs - now) / 1000)),
+      retryAfterSeconds,
       remainingHourly: 0,
       limitHourly: HOURLY_IP_LIMIT,
-      reason: 'The forge hit its daily studio limit. Cached gallery cards stay open — check back soon.',
+      reason: `The forge hit its daily studio limit. Try again in ${formatWait(retryAfterSeconds)} — saved gallery cards stay open.`,
     }
   }
 
   if (hourCount >= HOURLY_IP_LIMIT) {
     const nextHourMs = (hourBucket + 1) * 3_600_000
+    const retryAfterSeconds = Math.max(30, Math.ceil((nextHourMs - now) / 1000))
     return {
       allowed: false,
-      retryAfterSeconds: Math.max(30, Math.ceil((nextHourMs - now) / 1000)),
+      retryAfterSeconds,
       remainingHourly: 0,
       limitHourly: HOURLY_IP_LIMIT,
-      reason: `You can forge up to ${HOURLY_IP_LIMIT} fresh portraits per hour. Cached handles still load immediately.`,
+      reason: `You reached the limit of ${HOURLY_IP_LIMIT} fresh portraits per hour. Try again in ${formatWait(retryAfterSeconds)} — previously forged handles still open right away.`,
     }
   }
 
   if (dayCount >= DAILY_IP_LIMIT) {
     const nextDayMs = (dayBucket + 1) * 86_400_000
+    const retryAfterSeconds = Math.max(60, Math.ceil((nextDayMs - now) / 1000))
     return {
       allowed: false,
-      retryAfterSeconds: Math.max(60, Math.ceil((nextDayMs - now) / 1000)),
+      retryAfterSeconds,
       remainingHourly: 0,
       limitHourly: HOURLY_IP_LIMIT,
-      reason: `Daily limit of ${DAILY_IP_LIMIT} fresh portraits reached for this connection. Try again tomorrow.`,
+      reason: `Daily limit of ${DAILY_IP_LIMIT} fresh portraits reached for this connection. Try again in ${formatWait(retryAfterSeconds)}.`,
     }
   }
 

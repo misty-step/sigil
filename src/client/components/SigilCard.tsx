@@ -268,9 +268,7 @@ export function SigilCard({ card, isForging, forgingStep, onOpenBoosterForCard }
               .join(', ')}
           </span>
         )}
-        <span>
-          {card.provenance.cached ? 'Cached edition' : 'Fresh pressing'}
-        </span>
+        <span>Edition #{card.serial}</span>
       </div>
     </div>
   )

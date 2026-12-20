@@ -15,6 +15,7 @@ import { fetchGitHubDossier } from '../src/worker/github'
 import { lookupXProfile } from '../src/worker/xLookup'
 import { cardToOgMeta, injectOgMeta } from '../src/worker/ogHtml'
 import { generatePortrait } from '../src/worker/portrait'
+import { wrapText } from '../src/client/lib/exportPng'
 import worker, { type WorkerEnv } from '../src/worker/index'
 
 function createMemoryKV(): KVNamespace & { store: Map<string, string> } {
@@ -114,6 +115,7 @@ describe('Per-IP rate limiting', () => {
     const blocked = await checkGenerationLimit(kv, rawIp, 'test-salt', 1_700_000_000_000)
     assert.equal(blocked.allowed, false)
     assert.ok(blocked.retryAfterSeconds > 0)
+    assert.match(blocked.reason || '', /Try again in about /i)
 
     // Verify raw IP is never stored as a key
     for (const key of kv.store.keys()) {
@@ -156,6 +158,29 @@ describe('GitHub dossier lookup resilience', () => {
     assert.ok(calls.some((c) => c.auth === 'Bearer ghs_expired_token'))
     assert.ok(calls.some((c) => c.auth === null))
   })
+
+  it('fetches real repo commit messages from Atom feed and falls back cleanly on GitHub 403 rate limit', async () => {
+    const sampleAtom = `<?xml version="1.0"?><feed><entry><title>kentcdodds pushed kody</title><content type="html">&lt;blockquote&gt;feat: ship Remix testing workshop updates&lt;/blockquote&gt;&lt;blockquote&gt;fix: tighten hydration check&lt;/blockquote&gt;</content></entry></feed>`
+    const sampleHtml = `<html><head><title>kentcdodds (Kent C. Dodds) · GitHub</title></head><body><div data-bio-text="Dev Educator"></div><span class="repo">kody</span><span itemprop="programmingLanguage">TypeScript</span></body></html>`
+    const mockFetch = (async (url: string) => {
+      if (url.endsWith('.atom')) {
+        return new Response(sampleAtom, { status: 200, headers: { 'content-type': 'application/atom+xml' } })
+      }
+      if (url.includes('api.github.com')) {
+        return new Response('rate limited', { status: 403 })
+      }
+      if (url === 'https://github.com/kentcdodds') {
+        return new Response(sampleHtml, { status: 200, headers: { 'content-type': 'text/html' } })
+      }
+      return new Response('not found', { status: 404 })
+    }) as unknown as typeof fetch
+
+    const dossier = await fetchGitHubDossier('kentcdodds', undefined, mockFetch)
+    assert.equal(dossier.name, 'Kent C. Dodds')
+    assert.equal(dossier.topRepos[0]?.name, 'kody')
+    assert.equal(dossier.recentCommits.length, 2)
+    assert.equal(dossier.recentCommits[0], 'kody: feat: ship Remix testing workshop updates')
+  })
 })
 
 describe('X lookup honesty', () => {
@@ -174,13 +199,32 @@ describe('X lookup honesty', () => {
 })
 
 describe('Dynamic OG meta tag injection', () => {
-  it('injects card title, description, twitter summary_large_image, and raster OG URL', () => {
+  it('injects card title, description, twitter summary_large_image, and 1200x630 PNG OG URL', () => {
     const html = '<html><head><!-- SIGIL_OG_META_START --><title>Old</title><!-- SIGIL_OG_META_END --></head></html>'
     const meta = cardToOgMeta(SHOWCASE_CARDS[0], 'https://sigil.mistystep.io')
     const out = injectOgMeta(html, meta)
     assert.match(out, /Linus Torvalds/)
     assert.match(out, /twitter:card" content="summary_large_image"/)
+    assert.match(out, /og:image:type" content="image\/png"/)
+    assert.match(out, /og:image:width" content="1200"/)
+    assert.match(out, /og:image:height" content="630"/)
     assert.match(out, /https:\/\/sigil\.mistystep\.io\/api\/og\/torvalds-dark-high-fantasy\.png/)
+  })
+
+  it('wraps long relic and flaw text cleanly without mid-sentence word drops', () => {
+    const fakeCtx = {
+      measureText(t: string) {
+        return { width: t.length * 10 }
+      },
+    } as unknown as CanvasRenderingContext2D
+    const sentence =
+      'Forged from pure TypeScript inside testing-library, this obsidian prism strips every unnecessary mock away.'
+    const lines = wrapText(fakeCtx, sentence, 420, 3)
+    assert.equal(lines.join(' '), sentence)
+
+    const capped = wrapText(fakeCtx, sentence, 320, 2)
+    assert.equal(capped.length, 2)
+    assert.ok(capped[1].endsWith('…'))
   })
 })
 

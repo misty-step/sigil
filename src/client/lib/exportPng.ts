@@ -27,39 +27,43 @@ function drawRoundedRect(
   ctx.closePath()
 }
 
-function wrapText(
+/**
+ * Wraps text into at most `maxLines` lines without dropping words early.
+ * Only appends an ellipsis when the text genuinely exceeds `maxLines`.
+ */
+export function wrapText(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
   maxLines: number,
 ): string[] {
-  const words = text.split(/\s+/).filter(Boolean)
-  const lines: string[] = []
-  let current = ''
-  for (const word of words) {
-    const test = current ? `${current} ${word}` : word
+  const words = text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+  if (words.length === 0) return []
+
+  const allLines: string[] = []
+  let current = words[0]
+  for (let i = 1; i < words.length; i++) {
+    const test = `${current} ${words[i]}`
     if (ctx.measureText(test).width <= maxWidth) {
       current = test
     } else {
-      if (current) lines.push(current)
-      current = word
-      if (lines.length === maxLines - 1) break
+      allLines.push(current)
+      current = words[i]
     }
   }
-  if (current && lines.length < maxLines) {
-    lines.push(current)
+  allLines.push(current)
+
+  if (allLines.length <= maxLines) {
+    return allLines
   }
-  if (lines.length === maxLines) {
-    const last = lines[maxLines - 1]
-    if (ctx.measureText(last).width > maxWidth) {
-      let trimmed = last
-      while (trimmed.length > 4 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
-        trimmed = trimmed.slice(0, -1)
-      }
-      lines[maxLines - 1] = `${trimmed}…`
-    }
+
+  const kept = allLines.slice(0, maxLines - 1)
+  let tail = allLines.slice(maxLines - 1).join(' ')
+  while (tail.length > 4 && ctx.measureText(`${tail}…`).width > maxWidth) {
+    tail = tail.slice(0, -1).trimEnd()
   }
-  return lines
+  kept.push(`${tail}…`)
+  return kept
 }
 
 /**
@@ -81,7 +85,7 @@ export async function downloadCardPng(card: CharacterCard): Promise<void> {
 
   const img = await loadImage(card.portraitUrl)
   const universe = UNIVERSE_BY_ID[card.universe]
-  const accent = universe?.plateAccent || '#E85B3A'
+  const accent = universe?.plateAccent || '#F07154'
 
   // Card outer dark slate paper frame
   ctx.fillStyle = '#0E1115'
@@ -94,40 +98,74 @@ export async function downloadCardPng(card: CharacterCard): Promise<void> {
   const innerY = pad
   const innerW = width - pad * 2
   const innerH = height - pad * 2
+  const left = innerX + 42
+  const right = innerX + innerW - 42
+  const contentW = right - left
 
   ctx.save()
   drawRoundedRect(ctx, innerX, innerY, innerW, innerH, 24)
   ctx.clip()
 
+  // Pre-measure lower plate text so we never clip relic lore, fatal flaw, or quote
+  ctx.font = '400 70px "Instrument Serif", Georgia, serif'
+  const nameLines = wrapText(ctx, card.characterName, contentW, 2)
+
+  ctx.font = 'italic 400 32px "Instrument Serif", Georgia, serif'
+  const epithetLines = wrapText(ctx, card.epithet, contentW, 2)
+
+  ctx.font = '400 20px "IBM Plex Sans", sans-serif'
+  const relicLines = wrapText(ctx, card.signatureRelic.lore, contentW - 40, 3)
+
+  ctx.font = '400 20px "IBM Plex Sans", sans-serif'
+  const flawLines = wrapText(ctx, card.fatalFlaw, contentW, 3)
+
+  ctx.font = 'italic 400 26px "Instrument Serif", Georgia, serif'
+  const quoteLines = wrapText(ctx, `“${card.flavorQuote}”`, contentW, 3)
+
+  const relicBoxH = 54 + relicLines.length * 27 + 14
+  const lowerContentH =
+    32 + // class
+    nameLines.length * 66 +
+    epithetLines.length * 38 +
+    14 + // divider gap
+    68 + // stats
+    relicBoxH +
+    18 +
+    26 + // fatal flaw heading
+    flawLines.length * 27 +
+    18 +
+    quoteLines.length * 32 +
+    54 // bottom imprint space
+
+  const plateStartY = Math.max(innerY + 620, innerY + innerH - lowerContentH - 12)
+
   // Draw full-bleed portrait cover crop anchored slightly high so heads stay clear
-  const scale = Math.max(innerW / img.naturalWidth, (innerH * 0.78) / img.naturalHeight)
+  const artHeight = Math.max(760, plateStartY - innerY + 180)
+  const scale = Math.max(innerW / img.naturalWidth, artHeight / img.naturalHeight)
   const drawW = img.naturalWidth * scale
   const drawH = img.naturalHeight * scale
   const drawX = innerX + (innerW - drawW) / 2
-  const drawY = innerY + Math.min(0, (innerH * 0.72 - drawH) * 0.25)
+  const drawY = innerY + Math.min(0, (artHeight - drawH) * 0.2)
   ctx.drawImage(img, drawX, drawY, drawW, drawH)
 
   // Quiet top scrim for universe + serial legibility
-  const topGrad = ctx.createLinearGradient(0, innerY, 0, innerY + 170)
-  topGrad.addColorStop(0, 'rgba(11, 13, 17, 0.84)')
+  const topGrad = ctx.createLinearGradient(0, innerY, 0, innerY + 160)
+  topGrad.addColorStop(0, 'rgba(11, 13, 17, 0.86)')
   topGrad.addColorStop(1, 'rgba(11, 13, 17, 0)')
   ctx.fillStyle = topGrad
-  ctx.fillRect(innerX, innerY, innerW, 170)
+  ctx.fillRect(innerX, innerY, innerW, 160)
 
-  // Rich lower editorial plate scrim (keeps face in upper half untouched)
-  const botGrad = ctx.createLinearGradient(0, innerY + innerH * 0.44, 0, innerY + innerH)
+  // Rich lower editorial plate scrim (keeps subject in upper half clear)
+  const scrimTop = plateStartY - 190
+  const botGrad = ctx.createLinearGradient(0, scrimTop, 0, innerY + innerH)
   botGrad.addColorStop(0, 'rgba(12, 15, 20, 0)')
-  botGrad.addColorStop(0.24, 'rgba(12, 15, 20, 0.78)')
-  botGrad.addColorStop(0.42, 'rgba(12, 15, 20, 0.96)')
-  botGrad.addColorStop(1, 'rgba(12, 15, 20, 0.99)')
+  botGrad.addColorStop(0.22, 'rgba(12, 15, 20, 0.86)')
+  botGrad.addColorStop(0.36, 'rgba(12, 15, 20, 0.98)')
+  botGrad.addColorStop(1, 'rgba(12, 15, 20, 1)')
   ctx.fillStyle = botGrad
-  ctx.fillRect(innerX, innerY + innerH * 0.42, innerW, innerH * 0.58)
+  ctx.fillRect(innerX, scrimTop, innerW, innerY + innerH - scrimTop)
 
   // Top metadata strip
-  const left = innerX + 42
-  const right = innerX + innerW - 42
-  const contentW = right - left
-
   ctx.fillStyle = '#ECE8DE'
   ctx.font = '500 22px "IBM Plex Mono", monospace'
   ctx.textBaseline = 'top'
@@ -138,34 +176,35 @@ export async function downloadCardPng(card: CharacterCard): Promise<void> {
   ctx.fillText(`#${card.serial}`, right, innerY + 34)
   ctx.textAlign = 'left'
 
-  ctx.fillStyle = 'rgba(236, 232, 222, 0.72)'
+  ctx.fillStyle = 'rgba(236, 232, 222, 0.78)'
   ctx.font = '400 20px "IBM Plex Mono", monospace'
   ctx.fillText(formatHandleSummary(card.provenance.github, card.provenance.x), left, innerY + 66)
 
   // Lower editorial plate layout
-  let y = innerY + 755
+  let y = plateStartY
 
-  // Class pill line
+  // Class line
   ctx.fillStyle = accent
   ctx.font = '500 22px "IBM Plex Mono", monospace'
   ctx.fillText(card.characterClass, left, y)
-  y += 34
+  y += 32
 
   // Character Name in Instrument Serif
   ctx.fillStyle = '#F5F1E8'
-  ctx.font = '400 72px "Instrument Serif", Georgia, serif'
-  const nameLines = wrapText(ctx, card.characterName, contentW, 2)
+  ctx.font = '400 70px "Instrument Serif", Georgia, serif'
   for (const line of nameLines) {
     ctx.fillText(line, left, y)
-    y += 70
+    y += 66
   }
 
   // Epithet in italic Instrument Serif
   ctx.fillStyle = 'rgba(236, 232, 222, 0.88)'
-  ctx.font = 'italic 400 34px "Instrument Serif", Georgia, serif'
-  const epithetLines = wrapText(ctx, card.epithet, contentW, 1)
-  ctx.fillText(epithetLines[0] || card.epithet, left, y + 2)
-  y += 50
+  ctx.font = 'italic 400 32px "Instrument Serif", Georgia, serif'
+  for (const line of epithetLines) {
+    ctx.fillText(line, left, y)
+    y += 38
+  }
+  y += 6
 
   // Hairline divider
   ctx.strokeStyle = 'rgba(236, 232, 222, 0.18)'
@@ -174,15 +213,15 @@ export async function downloadCardPng(card: CharacterCard): Promise<void> {
   ctx.moveTo(left, y)
   ctx.lineTo(right, y)
   ctx.stroke()
-  y += 24
+  y += 18
 
   // 3 Flavor Stats in 3 clean columns
   const colGap = 24
   const colW = (contentW - colGap * 2) / 3
   card.stats.forEach((stat, idx) => {
     const sx = left + idx * (colW + colGap)
-    ctx.fillStyle = 'rgba(236, 232, 222, 0.68)'
-    ctx.font = '400 18px "IBM Plex Sans", sans-serif'
+    ctx.fillStyle = 'rgba(236, 232, 222, 0.72)'
+    ctx.font = '400 17px "IBM Plex Sans", sans-serif'
     const labelLine = wrapText(ctx, stat.label, colW - 44, 1)[0] || stat.label
     ctx.fillText(labelLine, sx, y)
 
@@ -192,20 +231,19 @@ export async function downloadCardPng(card: CharacterCard): Promise<void> {
     ctx.fillText(String(stat.value).padStart(2, '0'), sx + colW, y - 3)
     ctx.textAlign = 'left'
 
-    // Bar track
     ctx.fillStyle = 'rgba(236, 232, 222, 0.16)'
-    drawRoundedRect(ctx, sx, y + 32, colW, 7, 4)
+    drawRoundedRect(ctx, sx, y + 31, colW, 7, 4)
     ctx.fill()
 
     ctx.fillStyle = accent
-    drawRoundedRect(ctx, sx, y + 32, Math.max(10, (colW * stat.value) / 100), 7, 4)
+    drawRoundedRect(ctx, sx, y + 31, Math.max(10, (colW * stat.value) / 100), 7, 4)
     ctx.fill()
   })
-  y += 66
+  y += 58
 
-  // Signature Relic block
+  // Signature Relic block (auto-sized to fit every wrapped line cleanly)
   ctx.fillStyle = 'rgba(236, 232, 222, 0.06)'
-  drawRoundedRect(ctx, left, y, contentW, 118, 14)
+  drawRoundedRect(ctx, left, y, contentW, relicBoxH, 14)
   ctx.fill()
   ctx.strokeStyle = 'rgba(236, 232, 222, 0.14)'
   ctx.lineWidth = 1
@@ -215,39 +253,36 @@ export async function downloadCardPng(card: CharacterCard): Promise<void> {
   ctx.font = '500 19px "IBM Plex Mono", monospace'
   ctx.fillText(`Relic · ${card.signatureRelic.name}`, left + 20, y + 18)
 
-  ctx.fillStyle = 'rgba(236, 232, 222, 0.88)'
-  ctx.font = '400 21px "IBM Plex Sans", sans-serif'
-  const relicLines = wrapText(ctx, card.signatureRelic.lore, contentW - 40, 2)
+  ctx.fillStyle = 'rgba(236, 232, 222, 0.9)'
+  ctx.font = '400 20px "IBM Plex Sans", sans-serif'
   relicLines.forEach((line, idx) => {
-    ctx.fillText(line, left + 20, y + 48 + idx * 28)
+    ctx.fillText(line, left + 20, y + 48 + idx * 27)
   })
-  y += 138
+  y += relicBoxH + 18
 
-  // Fatal Flaw
-  ctx.fillStyle = 'rgba(236, 232, 222, 0.62)'
+  // Fatal Flaw (full lines, never mid-sentence cut)
+  ctx.fillStyle = accent
   ctx.font = '500 18px "IBM Plex Mono", monospace'
   ctx.fillText('Fatal Flaw', left, y)
   y += 26
 
-  ctx.fillStyle = 'rgba(236, 232, 222, 0.9)'
-  ctx.font = '400 21px "IBM Plex Sans", sans-serif'
-  const flawLines = wrapText(ctx, card.fatalFlaw, contentW, 2)
+  ctx.fillStyle = 'rgba(236, 232, 222, 0.92)'
+  ctx.font = '400 20px "IBM Plex Sans", sans-serif'
   flawLines.forEach((line, idx) => {
-    ctx.fillText(line, left, y + idx * 28)
+    ctx.fillText(line, left, y + idx * 27)
   })
-  y += flawLines.length * 28 + 20
+  y += flawLines.length * 27 + 16
 
   // Italic Flavor Quote
   ctx.fillStyle = '#F5F1E8'
-  ctx.font = 'italic 400 27px "Instrument Serif", Georgia, serif'
-  const quoteLines = wrapText(ctx, `“${card.flavorQuote}”`, contentW, 2)
+  ctx.font = 'italic 400 26px "Instrument Serif", Georgia, serif'
   quoteLines.forEach((line, idx) => {
-    ctx.fillText(line, left, y + idx * 33)
+    ctx.fillText(line, left, y + idx * 32)
   })
 
   // Quiet bottom imprint
-  const footY = innerY + innerH - 36
-  ctx.fillStyle = 'rgba(236, 232, 222, 0.48)'
+  const footY = innerY + innerH - 34
+  ctx.fillStyle = 'rgba(236, 232, 222, 0.52)'
   ctx.font = '400 17px "IBM Plex Mono", monospace'
   ctx.fillText('sigil.mistystep.io', left, footY)
   ctx.textAlign = 'right'

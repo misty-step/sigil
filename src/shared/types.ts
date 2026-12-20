@@ -86,6 +86,7 @@ export interface CardProvenance {
   languages: string[]
   topRepos: RepoHighlight[]
   recentCommitCount?: number
+  recentCommits?: string[]
   synthesisModel: string
   imageModel: string
   cached: boolean

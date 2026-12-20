@@ -12,6 +12,7 @@ import { synthesizeCharacter } from './synthesize'
 import { generatePortrait, type PortraitEnv } from './portrait'
 import { checkGenerationLimit, recordGenerationSuccess } from './rateLimit'
 import { cardToOgMeta, defaultOgMeta, injectOgMeta } from './ogHtml'
+import { renderOgCardPng } from './ogImage'
 import { captureServerEvent, reportServerError, type TelemetryEnv } from './telemetry'
 
 export interface WorkerEnv extends PortraitEnv, TelemetryEnv {
@@ -196,7 +197,7 @@ async function handleForge(
   const rl = await checkGenerationLimit(
     env.CACHE,
     clientIp,
-    env.RATE_LIMIT_SALT || 'sigil-rl-v2',
+    env.RATE_LIMIT_SALT || 'sigil-rl-v3',
   )
   if (!rl.allowed) {
     ctx.waitUntil(captureServerEvent(env, 'forge_rate_limited', 'anon', { universe }))
@@ -211,12 +212,28 @@ async function handleForge(
     )
   }
 
-  // 4. Fetch live public GitHub dossier and X signals in parallel
+  // 4. Fetch live public GitHub dossier (with 30m KV cache) and X signals in parallel
   let ghDossier = null
   let effectiveX = x
   try {
+    const loadGitHub = async () => {
+      if (!github) return null
+      const ghKey = `gh:v1:${github}`
+      if (env.CACHE) {
+        const cachedGh = await env.CACHE.get(ghKey, 'json').catch(() => null)
+        if (cachedGh && typeof cachedGh === 'object' && 'login' in cachedGh) {
+          return cachedGh as Awaited<ReturnType<typeof fetchGitHubDossier>>
+        }
+      }
+      const fresh = await fetchGitHubDossier(github, env.GITHUB_TOKEN)
+      if (env.CACHE) {
+        ctx.waitUntil(env.CACHE.put(ghKey, JSON.stringify(fresh), { expirationTtl: 1800 }))
+      }
+      return fresh
+    }
+
     const [ghResult, xInitial] = await Promise.all([
-      github ? fetchGitHubDossier(github, env.GITHUB_TOKEN) : Promise.resolve(null),
+      loadGitHub(),
       x || xContext ? lookupXProfile(x, xContext) : Promise.resolve(null),
     ])
     ghDossier = ghResult
@@ -290,6 +307,7 @@ async function handleForge(
         languages: ghDossier?.languages ?? [],
         topRepos: ghDossier?.topRepos.slice(0, 3) ?? [],
         recentCommitCount: ghDossier?.recentCommits.length ?? 0,
+        recentCommits: ghDossier?.recentCommits.slice(0, 4) ?? [],
         synthesisModel: persona.synthesisModel,
         imageModel: portrait.imageModel,
         cached: false,
@@ -342,6 +360,102 @@ async function handleForge(
     const message =
       err instanceof Error ? err.message : 'Something went wrong while forging this character.'
     return jsonResponse({ error: message }, 502)
+  }
+}
+
+async function loadPortraitBytes(
+  request: Request,
+  env: WorkerEnv,
+  slug: string,
+): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+  const showcase = SHOWCASE_BY_SLUG[slug]
+  if (showcase) {
+    const assetUrl = new URL(showcase.portraitUrl, request.url)
+    const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString()))
+    if (assetRes.ok) {
+      return {
+        bytes: new Uint8Array(await assetRes.arrayBuffer()),
+        contentType: assetRes.headers.get('content-type') || 'image/jpeg',
+      }
+    }
+  }
+
+  if (env.PORTRAITS) {
+    const obj = await env.PORTRAITS.get(`portraits/${slug}`)
+    if (obj) {
+      return {
+        bytes: new Uint8Array(await obj.arrayBuffer()),
+        contentType: obj.httpMetadata?.contentType || 'image/jpeg',
+      }
+    }
+  }
+  return null
+}
+
+async function handleOgImage(
+  request: Request,
+  env: WorkerEnv,
+  ctx: ExecutionContext,
+  rawSlug: string,
+): Promise<Response> {
+  const slug = decodeURIComponent(rawSlug).replace(/\.(png|jpg|jpeg|webp)$/i, '').toLowerCase()
+  if (!/^[a-z0-9_-]{2,96}$/.test(slug)) {
+    return new Response('Invalid OG slug', { status: 400 })
+  }
+
+  const ogKey = `og/v1/${slug}.png`
+  if (env.PORTRAITS) {
+    const cached = await env.PORTRAITS.get(ogKey)
+    if (cached) {
+      const headers = new Headers({
+        'content-type': 'image/png',
+        'cache-control': 'public, max-age=86400',
+        etag: cached.httpEtag,
+        ...SECURITY_HEADERS,
+      })
+      return new Response(request.method === 'HEAD' ? null : cached.body, { status: 200, headers })
+    }
+  }
+
+  const card = await loadCardBySlug(env, slug)
+  const portrait = await loadPortraitBytes(request, env, slug)
+  if (!card || !portrait) {
+    return new Response('OG image not found', { status: 404 })
+  }
+
+  try {
+    const pngBytes = await renderOgCardPng(card, portrait.bytes, portrait.contentType)
+    if (env.PORTRAITS) {
+      ctx.waitUntil(
+        env.PORTRAITS.put(ogKey, pngBytes, {
+          httpMetadata: {
+            contentType: 'image/png',
+            cacheControl: 'public, max-age=86400',
+          },
+        }),
+      )
+    }
+    return new Response(request.method === 'HEAD' ? null : (pngBytes as Uint8Array<ArrayBuffer>), {
+      status: 200,
+      headers: {
+        'content-type': 'image/png',
+        'cache-control': 'public, max-age=86400',
+        ...SECURITY_HEADERS,
+      },
+    })
+  } catch (err) {
+    ctx.waitUntil(reportServerError(env, err, { route: '/api/og', slug }))
+    return new Response(
+      request.method === 'HEAD' ? null : (portrait.bytes as Uint8Array<ArrayBuffer>),
+      {
+        status: 200,
+        headers: {
+          'content-type': portrait.contentType,
+          'cache-control': 'public, max-age=3600',
+          ...SECURITY_HEADERS,
+        },
+      },
+    )
   }
 }
 
@@ -470,7 +584,7 @@ export default {
 
     if (pathname.startsWith('/api/og/') && isRead) {
       const rawSlug = pathname.slice('/api/og/'.length)
-      return handlePortrait(request, env, rawSlug)
+      return handleOgImage(request, env, ctx, rawSlug)
     }
 
     // Dynamic OG-injected HTML routes

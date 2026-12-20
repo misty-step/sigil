@@ -753,12 +753,13 @@ textarea {
   color: rgba(244, 240, 230, 0.56);
 }
 
-/* Forging veil overlay — preserves exact card geometry (0 CLS) */
+/* Forging veil overlay — sits cleanly above portrait & nameplate (0 CLS) */
 .sigil-card-veil {
   position: absolute;
   inset: 0;
-  background: rgba(13, 16, 22, 0.84);
-  backdrop-filter: blur(6px);
+  z-index: 20;
+  background: rgba(13, 16, 22, 0.94);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
