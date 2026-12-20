@@ -7,9 +7,11 @@ import {
 } from '../src/shared/types'
 import { SHOWCASE_CARDS } from '../src/shared/showcase'
 import {
-  checkAndConsumeGenerationLimit,
+  checkGenerationLimit,
   HOURLY_IP_LIMIT,
+  recordGenerationSuccess,
 } from '../src/worker/rateLimit'
+import { fetchGitHubDossier } from '../src/worker/github'
 import { lookupXProfile } from '../src/worker/xLookup'
 import { cardToOgMeta, injectOgMeta } from '../src/worker/ogHtml'
 import { generatePortrait } from '../src/worker/portrait'
@@ -101,14 +103,15 @@ describe('Input sanitization and validation', () => {
 })
 
 describe('Per-IP rate limiting', () => {
-  it('enforces hourly per-IP quota without storing raw IP addresses', async () => {
+  it('enforces hourly per-IP quota on successful forges without storing raw IP addresses', async () => {
     const kv = createMemoryKV()
     const rawIp = '203.0.113.42'
     for (let i = 0; i < HOURLY_IP_LIMIT; i++) {
-      const res = await checkAndConsumeGenerationLimit(kv, rawIp, 'test-salt', 1_700_000_000_000)
-      assert.equal(res.allowed, true)
+      const check = await checkGenerationLimit(kv, rawIp, 'test-salt', 1_700_000_000_000)
+      assert.equal(check.allowed, true)
+      await recordGenerationSuccess(kv, check)
     }
-    const blocked = await checkAndConsumeGenerationLimit(kv, rawIp, 'test-salt', 1_700_000_000_000)
+    const blocked = await checkGenerationLimit(kv, rawIp, 'test-salt', 1_700_000_000_000)
     assert.equal(blocked.allowed, false)
     assert.ok(blocked.retryAfterSeconds > 0)
 
@@ -116,6 +119,42 @@ describe('Per-IP rate limiting', () => {
     for (const key of kv.store.keys()) {
       assert.equal(key.includes(rawIp), false)
     }
+  })
+
+  it('does not burn quota when a forge fails before recording success', async () => {
+    const kv = createMemoryKV()
+    const rawIp = '198.51.100.7'
+    for (let i = 0; i < HOURLY_IP_LIMIT + 3; i++) {
+      const check = await checkGenerationLimit(kv, rawIp, 'test-salt', 1_700_000_000_000)
+      assert.equal(check.allowed, true)
+      assert.equal(check.remainingHourly, HOURLY_IP_LIMIT)
+    }
+  })
+})
+
+describe('GitHub dossier lookup resilience', () => {
+  it('retries unauthenticated when an optional configured GITHUB_TOKEN returns 401', async () => {
+    const calls: Array<{ url: string; auth: string | null }> = []
+    const mockFetch = (async (url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      calls.push({ url, auth: headers.get('authorization') })
+      if (headers.get('authorization')) {
+        return new Response(JSON.stringify({ message: 'Bad credentials' }), { status: 401 })
+      }
+      if (url.endsWith('/users/octocat')) {
+        return Response.json({ login: 'octocat', name: 'The Octocat', followers: 100, public_repos: 8 })
+      }
+      if (url.includes('/repos')) {
+        return Response.json([{ name: 'Hello-World', description: 'First repo', language: 'C', stargazers_count: 2500, fork: false }])
+      }
+      return Response.json([])
+    }) as unknown as typeof fetch
+
+    const dossier = await fetchGitHubDossier('octocat', 'ghs_expired_token', mockFetch)
+    assert.equal(dossier.login, 'octocat')
+    assert.equal(dossier.topRepos[0]?.name, 'Hello-World')
+    assert.ok(calls.some((c) => c.auth === 'Bearer ghs_expired_token'))
+    assert.ok(calls.some((c) => c.auth === null))
   })
 })
 

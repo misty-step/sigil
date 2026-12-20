@@ -1,14 +1,22 @@
-export interface RateLimitResult {
+export interface RateLimitCheck {
   allowed: boolean
   retryAfterSeconds: number
   remainingHourly: number
   limitHourly: number
   reason?: string
+  keys?: {
+    hourKey: string
+    dayKey: string
+    globalKey: string
+    hourCount: number
+    dayCount: number
+    globalCount: number
+  }
 }
 
-export const HOURLY_IP_LIMIT = 6
-export const DAILY_IP_LIMIT = 18
-export const GLOBAL_DAILY_LIMIT = 250
+export const HOURLY_IP_LIMIT = 10
+export const DAILY_IP_LIMIT = 30
+export const GLOBAL_DAILY_LIMIT = 300
 
 async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input)
@@ -17,20 +25,20 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 /**
- * Checks and increments strict per-IP and global generation quotas in KV.
- * Raw IP addresses are hashed with a daily/salt scope before storage so no PII is retained.
+ * Read-only pre-check against per-IP hourly/daily and global daily quotas in KV.
+ * Raw IP addresses are hashed with a daily/salt scope before lookup so no PII is retained.
  */
-export async function checkAndConsumeGenerationLimit(
+export async function checkGenerationLimit(
   kv: KVNamespace | undefined,
   clientIp: string,
-  salt = 'sigil-rl-v1',
+  salt = 'sigil-rl-v2',
   now = Date.now(),
-): Promise<RateLimitResult> {
+): Promise<RateLimitCheck> {
   if (!kv) {
     return {
       allowed: true,
       retryAfterSeconds: 0,
-      remainingHourly: HOURLY_IP_LIMIT - 1,
+      remainingHourly: HOURLY_IP_LIMIT,
       limitHourly: HOURLY_IP_LIMIT,
     }
   }
@@ -86,16 +94,31 @@ export async function checkAndConsumeGenerationLimit(
     }
   }
 
+  return {
+    allowed: true,
+    retryAfterSeconds: 0,
+    remainingHourly: Math.max(0, HOURLY_IP_LIMIT - hourCount),
+    limitHourly: HOURLY_IP_LIMIT,
+    keys: { hourKey, dayKey, globalKey, hourCount, dayCount, globalCount },
+  }
+}
+
+/**
+ * Increments the per-IP and global generation counters ONLY after a fresh card succeeds,
+ * so typos and upstream errors never burn a visitor's quota.
+ */
+export async function recordGenerationSuccess(
+  kv: KVNamespace | undefined,
+  check: RateLimitCheck,
+): Promise<number> {
+  if (!kv || !check.keys) {
+    return Math.max(0, check.remainingHourly - 1)
+  }
+  const { hourKey, dayKey, globalKey, hourCount, dayCount, globalCount } = check.keys
   await Promise.all([
     kv.put(hourKey, String(hourCount + 1), { expirationTtl: 3700 }),
     kv.put(dayKey, String(dayCount + 1), { expirationTtl: 86_500 }),
     kv.put(globalKey, String(globalCount + 1), { expirationTtl: 86_500 }),
   ])
-
-  return {
-    allowed: true,
-    retryAfterSeconds: 0,
-    remainingHourly: Math.max(0, HOURLY_IP_LIMIT - (hourCount + 1)),
-    limitHourly: HOURLY_IP_LIMIT,
-  }
+  return Math.max(0, HOURLY_IP_LIMIT - (hourCount + 1))
 }

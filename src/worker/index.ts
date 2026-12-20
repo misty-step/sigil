@@ -10,7 +10,7 @@ import { fetchGitHubDossier, UpstreamLookupError } from './github'
 import { lookupXProfile } from './xLookup'
 import { synthesizeCharacter } from './synthesize'
 import { generatePortrait, type PortraitEnv } from './portrait'
-import { checkAndConsumeGenerationLimit } from './rateLimit'
+import { checkGenerationLimit, recordGenerationSuccess } from './rateLimit'
 import { cardToOgMeta, defaultOgMeta, injectOgMeta } from './ogHtml'
 import { captureServerEvent, reportServerError, type TelemetryEnv } from './telemetry'
 
@@ -188,14 +188,15 @@ async function handleForge(
   }
 
   // 3. Enforce strict per-IP and global daily rate limits BEFORE any paid AI calls
+  //    (read-only pre-check; quota is only consumed once a fresh forge succeeds)
   const clientIp =
     request.headers.get('CF-Connecting-IP') ||
     request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
     'local'
-  const rl = await checkAndConsumeGenerationLimit(
+  const rl = await checkGenerationLimit(
     env.CACHE,
     clientIp,
-    env.RATE_LIMIT_SALT || 'sigil-rl-v1',
+    env.RATE_LIMIT_SALT || 'sigil-rl-v2',
   )
   if (!rl.allowed) {
     ctx.waitUntil(captureServerEvent(env, 'forge_rate_limited', 'anon', { universe }))
@@ -306,6 +307,8 @@ async function handleForge(
       ctx.waitUntil(env.CACHE.put('gallery:recent', JSON.stringify(next)))
     }
 
+    const remainingHourly = await recordGenerationSuccess(env.CACHE, rl)
+
     ctx.waitUntil(
       captureServerEvent(env, 'card_forged', slug, {
         universe,
@@ -321,14 +324,14 @@ async function handleForge(
       {
         card,
         rateLimit: {
-          remainingHourly: rl.remainingHourly,
+          remainingHourly,
           limitHourly: rl.limitHourly,
         },
       },
       200,
       {
         'x-ratelimit-limit': String(rl.limitHourly),
-        'x-ratelimit-remaining': String(rl.remainingHourly),
+        'x-ratelimit-remaining': String(remainingHourly),
       },
     )
   } catch (err) {

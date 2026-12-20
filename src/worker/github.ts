@@ -55,11 +55,7 @@ interface GitHubEventPayload {
   }
 }
 
-export async function fetchGitHubDossier(
-  username: string,
-  githubToken?: string,
-  fetcher: typeof fetch = fetch,
-): Promise<GitHubDossier> {
+function buildHeaders(githubToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
     'User-Agent': 'sigil-mistystep-io/1.0',
     Accept: 'application/vnd.github+json',
@@ -68,9 +64,15 @@ export async function fetchGitHubDossier(
   if (githubToken) {
     headers.Authorization = `Bearer ${githubToken}`
   }
+  return headers
+}
 
-  const encoded = encodeURIComponent(username)
-  const [userRes, reposRes, eventsRes] = await Promise.all([
+async function fetchBundle(
+  encoded: string,
+  headers: Record<string, string>,
+  fetcher: typeof fetch,
+): Promise<[Response, Response, Response]> {
+  return Promise.all([
     fetcher(`https://api.github.com/users/${encoded}`, {
       headers,
       signal: AbortSignal.timeout(8000),
@@ -84,6 +86,24 @@ export async function fetchGitHubDossier(
       signal: AbortSignal.timeout(8000),
     }),
   ])
+}
+
+export async function fetchGitHubDossier(
+  username: string,
+  githubToken?: string,
+  fetcher: typeof fetch = fetch,
+): Promise<GitHubDossier> {
+  const encoded = encodeURIComponent(username)
+  let [userRes, reposRes, eventsRes] = await fetchBundle(
+    encoded,
+    buildHeaders(githubToken),
+    fetcher,
+  )
+
+  // If an optional configured token expired or was revoked, retry publicly without auth.
+  if (userRes.status === 401 && githubToken) {
+    ;[userRes, reposRes, eventsRes] = await fetchBundle(encoded, buildHeaders(undefined), fetcher)
+  }
 
   if (userRes.status === 404) {
     throw new UpstreamLookupError(
