@@ -1,0 +1,33 @@
+{
+  "name": "sigil",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sigil — plug in an X handle and GitHub username to forge a dramatic sci-fi, fantasy, graphic-novel, or cyberpunk collectible character portrait powered by live AI synthesis.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "wrangler dev --local --port 8787",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "deploy": "npm run build && wrangler deploy --var RELEASE:$(git rev-parse --short HEAD)",
+    "preview:deploy": "npm run build && wrangler versions upload --var RELEASE:$(git rev-parse --short HEAD)"
+  },
+  "dependencies": {
+    "@misty-step/manaburn": "github:misty-step/manaburn#master",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0",
+    "wrangler": "^4.173.1"
+  }
+}

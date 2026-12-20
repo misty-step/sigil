@@ -1,0 +1,70 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sigil",
+  "account_id": "b069014f6a46558ea9146fb6c4ff8f6c",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": true,
+  "send_metrics": false,
+  "vars": {
+    "APP_VERSION": "1.0.0",
+    "POSTHOG_HOST": "https://us.i.posthog.com"
+  },
+  "routes": [
+    { "pattern": "sigil.mistystep.io", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/", "/api/*", "/c/*", "/privacy", "/privacy/", "/terms", "/terms/"]
+  },
+  "r2_buckets": [
+    {
+      "binding": "PORTRAITS",
+      "bucket_name": "sigil-portraits"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      "id": "fb807192e48f4763a48d2494ad6bd37e"
+    }
+  ],
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  },
+  "observability": {
+    "enabled": true
+  },
+  "env": {
+    "preview": {
+      "name": "sigil-preview",
+      "workers_dev": true,
+      "preview_urls": true,
+      "routes": [],
+      "vars": {
+        "APP_VERSION": "1.0.0",
+        "POSTHOG_HOST": "https://us.i.posthog.com"
+      },
+      "r2_buckets": [
+        {
+          "binding": "PORTRAITS",
+          "bucket_name": "sigil-portraits"
+        }
+      ],
+      "kv_namespaces": [
+        {
+          "binding": "CACHE",
+          "id": "fb807192e48f4763a48d2494ad6bd37e"
+        }
+      ],
+      "ai": {
+        "binding": "AI",
+        "remote": true
+      }
+    }
+  }
+}
