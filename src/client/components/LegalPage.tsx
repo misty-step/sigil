@@ -23,7 +23,7 @@ export function LegalPage({ kind, onNavigate }: LegalPageProps) {
 
         <article className="legal-article">
           <h1>Privacy Policy</h1>
-          <p className="legal-updated">Last updated December 20, 2026 · Misty Step</p>
+          <p className="legal-updated">Last updated December 25, 2026 · Misty Step</p>
 
           <p>
             Sigil turns public developer handles into playful collectible character cards. Here is
@@ -58,7 +58,8 @@ export function LegalPage({ kind, onNavigate }: LegalPageProps) {
           <h2>4. Rate limiting &amp; analytics</h2>
           <p>
             To protect the press from automated abuse, Sigil computes a salted daily cryptographic
-            hash of your IP address in memory to enforce hourly and daily forge limits. Raw IP
+            hash of your IP address and saves that hash with your reservation to enforce hourly
+            and daily forge limits. Raw IP
             addresses are never stored. When enabled, lightweight cookieless product metrics
             (PostHog) and error reports (Sentry) help us keep the service reliable without tracking
             you across websites.

@@ -1,140 +1,81 @@
-export interface RateLimitCheck {
-  allowed: boolean
-  retryAfterSeconds: number
-  remainingHourly: number
-  limitHourly: number
-  reason?: string
-  keys?: {
-    hourKey: string
-    dayKey: string
-    globalKey: string
-    hourCount: number
-    dayCount: number
-    globalCount: number
-  }
-}
-
 export const HOURLY_IP_LIMIT = 10
 export const DAILY_IP_LIMIT = 30
 export const GLOBAL_DAILY_LIMIT = 300
 
-async function sha256Hex(input: string): Promise<string> {
-  const bytes = new TextEncoder().encode(input)
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
+export type Reservation =
+  | { allowed: true; id: string; remainingHourly: number }
+  | { allowed: false; status: 409 | 429; retryAfterSeconds: number; reason: string }
+
+export async function ipFingerprint(ip: string, salt: string, now = Date.now()): Promise<string> {
+  const input = new TextEncoder().encode(`${salt}:${Math.floor(now / DAY)}:${ip}`)
+  const digest = await crypto.subtle.digest('SHA-256', input)
+  return [...new Uint8Array(digest, 0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-function formatWait(seconds: number): string {
-  if (seconds < 90) {
-    const s = Math.max(15, Math.round(seconds))
-    return `about ${s} seconds`
-  }
-  const mins = Math.max(1, Math.ceil(seconds / 60))
-  if (mins < 90) {
-    return mins === 1 ? 'about 1 minute' : `about ${mins} minutes`
-  }
-  const hours = Math.max(1, Math.round(mins / 60))
-  return hours === 1 ? 'about 1 hour' : `about ${hours} hours`
-}
-
-/**
- * Read-only pre-check against per-IP hourly/daily and global daily quotas in KV.
- * Raw IP addresses are hashed with a daily/salt scope before lookup so no PII is retained.
- */
-export async function checkGenerationLimit(
-  kv: KVNamespace | undefined,
-  clientIp: string,
-  salt = 'sigil-rl-v2',
-  now = Date.now(),
-): Promise<RateLimitCheck> {
-  if (!kv) {
-    return {
-      allowed: true,
-      retryAfterSeconds: 0,
-      remainingHourly: HOURLY_IP_LIMIT,
-      limitHourly: HOURLY_IP_LIMIT,
-    }
-  }
-
-  const hourBucket = Math.floor(now / 3_600_000)
-  const dayBucket = Math.floor(now / 86_400_000)
-  const ipHash = (await sha256Hex(`${salt}:${dayBucket}:${clientIp || 'unknown'}`)).slice(0, 24)
-
-  const hourKey = `rl:ip:h:${hourBucket}:${ipHash}`
-  const dayKey = `rl:ip:d:${dayBucket}:${ipHash}`
-  const globalKey = `rl:global:d:${dayBucket}`
-
-  const [hourRaw, dayRaw, globalRaw] = await Promise.all([
-    kv.get(hourKey),
-    kv.get(dayKey),
-    kv.get(globalKey),
-  ])
-
-  const hourCount = Number.parseInt(hourRaw || '0', 10) || 0
-  const dayCount = Number.parseInt(dayRaw || '0', 10) || 0
-  const globalCount = Number.parseInt(globalRaw || '0', 10) || 0
-
-  if (globalCount >= GLOBAL_DAILY_LIMIT) {
-    const nextDayMs = (dayBucket + 1) * 86_400_000
-    const retryAfterSeconds = Math.max(60, Math.ceil((nextDayMs - now) / 1000))
-    return {
-      allowed: false,
-      retryAfterSeconds,
-      remainingHourly: 0,
-      limitHourly: HOURLY_IP_LIMIT,
-      reason: `The forge hit its daily studio limit. Try again in ${formatWait(retryAfterSeconds)} — saved gallery cards stay open.`,
-    }
-  }
-
-  if (hourCount >= HOURLY_IP_LIMIT) {
-    const nextHourMs = (hourBucket + 1) * 3_600_000
-    const retryAfterSeconds = Math.max(30, Math.ceil((nextHourMs - now) / 1000))
-    return {
-      allowed: false,
-      retryAfterSeconds,
-      remainingHourly: 0,
-      limitHourly: HOURLY_IP_LIMIT,
-      reason: `You reached the limit of ${HOURLY_IP_LIMIT} fresh portraits per hour. Try again in ${formatWait(retryAfterSeconds)} — previously forged handles still open right away.`,
-    }
-  }
-
-  if (dayCount >= DAILY_IP_LIMIT) {
-    const nextDayMs = (dayBucket + 1) * 86_400_000
-    const retryAfterSeconds = Math.max(60, Math.ceil((nextDayMs - now) / 1000))
-    return {
-      allowed: false,
-      retryAfterSeconds,
-      remainingHourly: 0,
-      limitHourly: HOURLY_IP_LIMIT,
-      reason: `Daily limit of ${DAILY_IP_LIMIT} fresh portraits reached for this connection. Try again in ${formatWait(retryAfterSeconds)}.`,
-    }
-  }
-
+function limited(message: string, waitMs: number): Reservation {
+  const seconds = Math.ceil(waitMs / 1000)
+  const minutes = Math.ceil(seconds / 60)
+  const wait = minutes < 90 ? `${minutes} min` : `${Math.ceil(minutes / 60)} hr`
   return {
-    allowed: true,
-    retryAfterSeconds: 0,
-    remainingHourly: Math.max(0, HOURLY_IP_LIMIT - hourCount),
-    limitHourly: HOURLY_IP_LIMIT,
-    keys: { hourKey, dayKey, globalKey, hourCount, dayCount, globalCount },
+    allowed: false,
+    status: 429,
+    retryAfterSeconds: seconds,
+    reason: `${message} Try again in about ${wait}. Saved cards stay open.`,
   }
 }
 
-/**
- * Increments the per-IP and global generation counters ONLY after a fresh card succeeds,
- * so typos and upstream errors never burn a visitor's quota.
- */
-export async function recordGenerationSuccess(
-  kv: KVNamespace | undefined,
-  check: RateLimitCheck,
-): Promise<number> {
-  if (!kv || !check.keys) {
-    return Math.max(0, check.remainingHourly - 1)
+// One row per paid attempt, including work in progress. A success keeps its
+// reservation. Only the owner of a failed attempt can remove that exact row.
+export class QuotaLedger {
+  constructor(private readonly storage: Pick<DurableObjectStorage, 'sql' | 'transactionSync'>) {
+    storage.sql.exec(`CREATE TABLE IF NOT EXISTS reservations (
+      id TEXT PRIMARY KEY, slug TEXT UNIQUE, ip TEXT NOT NULL, started INTEGER NOT NULL
+    )`)
   }
-  const { hourKey, dayKey, globalKey, hourCount, dayCount, globalCount } = check.keys
-  await Promise.all([
-    kv.put(hourKey, String(hourCount + 1), { expirationTtl: 3700 }),
-    kv.put(dayKey, String(dayCount + 1), { expirationTtl: 86_500 }),
-    kv.put(globalKey, String(globalCount + 1), { expirationTtl: 86_500 }),
-  ])
-  return Math.max(0, HOURLY_IP_LIMIT - (hourCount + 1))
+
+  reserve(ip: string, slug: string, now = Date.now()): Reservation {
+    const day = now - now % DAY
+    const hour = now - now % HOUR
+    const { sql } = this.storage
+    return this.storage.transactionSync(() => {
+      // Keep late-night locks across midnight, without charging the new day.
+      sql.exec('DELETE FROM reservations WHERE started < ?', Math.min(day, now - 5 * 60_000))
+      if (sql.exec('SELECT 1 FROM reservations WHERE slug = ?', slug).toArray().length) {
+        return {
+          allowed: false,
+          status: 409,
+          retryAfterSeconds: 5,
+          reason: 'This portrait is being forged. Try again in a few seconds.',
+        }
+      }
+
+      const counts = sql.exec<{ total: number; daily: number; hourly: number }>(
+        `SELECT count(*) AS total,
+                count(CASE WHEN ip = ? THEN 1 END) AS daily,
+                count(CASE WHEN ip = ? AND started >= ? THEN 1 END) AS hourly
+         FROM reservations WHERE started >= ?`,
+        ip, ip, hour, day,
+      ).one()
+      if (counts.total >= GLOBAL_DAILY_LIMIT) {
+        return limited('The forge hit its daily studio limit.', day + DAY - now)
+      }
+      if (counts.daily >= DAILY_IP_LIMIT) {
+        return limited(`Daily limit of ${DAILY_IP_LIMIT} fresh portraits reached.`, day + DAY - now)
+      }
+      if (counts.hourly >= HOURLY_IP_LIMIT) {
+        return limited(`You reached the limit of ${HOURLY_IP_LIMIT} fresh portraits per hour.`, hour + HOUR - now)
+      }
+
+      const id = crypto.randomUUID()
+      sql.exec('INSERT INTO reservations (id, slug, ip, started) VALUES (?, ?, ?, ?)', id, slug, ip, now)
+      return { allowed: true, id, remainingHourly: HOURLY_IP_LIMIT - counts.hourly - 1 }
+    })
+  }
+
+  refund(id: string): void {
+    this.storage.sql.exec('DELETE FROM reservations WHERE id = ?', id)
+  }
 }
