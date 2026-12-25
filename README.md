@@ -10,7 +10,7 @@ Sigil is a Cloudflare Workers web press that turns any public GitHub username an
   - Honest public X lookup + optional pasted-posts booster (`xLookup.ts`).
   - Live character synthesis via **`google/gemini-helium`** on OpenRouter (`synthesize.ts`).
   - Live per-user full-bleed portrait generation prioritizing **`google/gemini-nano-banana-3`** on OpenRouter with sanctioned Cloudflare Workers AI (`@cf/black-forest-labs/flux-2-klein-9b`) fallback (`portrait.ts`).
-  - Cloudflare R2 (`PORTRAITS`) and KV (`CACHE`) store portraits and cards by the same canonical slug. One SQLite Durable Object (`QUOTA`) per environment reserves each fresh slug before paid work. A failed forge refunds its reservation. The limits are 10 per IP per UTC hour, 30 per IP per UTC day and 300 per UTC day overall. Concurrent duplicates receive HTTP 409 with a retry interval.
+  - Cloudflare R2 (`PORTRAITS`) and KV (`CACHE`) store portraits and cards by the same canonical slug. One SQLite Durable Object (`QUOTA`) per environment takes a five-minute lock on each fresh slug before starting paid work. Concurrent duplicates receive HTTP 409 with a retry interval. Failed requests normally refund the reservation. After a crash or a late AI result, the slug becomes available when the lock expires and the attempt still counts toward quota. The limits are 10 per IP per UTC hour, 30 per IP per UTC day and 300 per UTC day overall.
   - Dynamic Open Graph / Twitter Card HTML meta injection on `/c/:slug` with raster `/api/og/:slug.png`.
   - Standalone plain-English `/privacy` and `/terms`, `/api/health`, and optional cookieless PostHog + Sentry hooks.
 
