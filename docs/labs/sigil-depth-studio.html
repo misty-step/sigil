@@ -1,0 +1,3018 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-motion="full">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Sigil #depth Studio — 5 Playable Tactile Forge Directions &amp; Codebase Audit</title>
+  <style>
+    :root {
+      --canvas: #ECE7DB;
+      --surface: #F4F0E6;
+      --surface-2: #E4DDD0;
+      --card-bg: #12161D;
+      --card-ink: #F4F0E6;
+      --ink: #1B1A16;
+      --muted: #5A554A;
+      --line: rgba(27, 26, 22, 0.16);
+      --line-strong: rgba(27, 26, 22, 0.34);
+      --accent: #C83A1B;
+      --accent-text: #A52C12;
+      --accent-soft: rgba(200, 58, 27, 0.12);
+      --copper: #9A5B25;
+      --copper-bright: #C67C3B;
+      --copper-soft: rgba(154, 91, 37, 0.14);
+      --good: #1F5C43;
+      --good-bg: rgba(31, 92, 67, 0.12);
+      --warn: #8A530B;
+      --warn-bg: rgba(138, 83, 11, 0.14);
+      --cobalt: #1E4B94;
+      --cobalt-bg: rgba(30, 75, 148, 0.12);
+      --cta-bg: #1B1A16;
+      --cta-fg: #F4F0E6;
+      --bar-bg: rgba(236, 231, 219, 0.94);
+      --shadow: rgba(20, 18, 14, 0.22);
+      --display: 'Instrument Serif', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+      --sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --spring: cubic-bezier(0.22, 1.35, 0.36, 1);
+      --radius: 16px;
+      --radius-sm: 10px;
+      --pill: 9999px;
+    }
+
+    html[data-theme="dark"] {
+      --canvas: #0E1115;
+      --surface: #141921;
+      --surface-2: #1B222D;
+      --card-bg: #0D1016;
+      --card-ink: #F4F0E6;
+      --ink: #ECE8DE;
+      --muted: #9AA2AB;
+      --line: rgba(236, 232, 222, 0.14);
+      --line-strong: rgba(236, 232, 222, 0.30);
+      --accent: #E85B3A;
+      --accent-text: #FF8263;
+      --accent-soft: rgba(232, 91, 58, 0.18);
+      --copper: #D99B58;
+      --copper-bright: #F0B46E;
+      --copper-soft: rgba(217, 155, 88, 0.18);
+      --good: #72CFA0;
+      --good-bg: rgba(114, 207, 160, 0.14);
+      --warn: #F0B46E;
+      --warn-bg: rgba(240, 180, 110, 0.16);
+      --cobalt: #8CB6FF;
+      --cobalt-bg: rgba(140, 182, 255, 0.16);
+      --cta-bg: #ECE8DE;
+      --cta-fg: #0E1115;
+      --bar-bg: rgba(14, 17, 21, 0.94);
+      --shadow: rgba(0, 0, 0, 0.62);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      margin: 0;
+      padding: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: clip;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100svh;
+      background: var(--canvas);
+      color: var(--ink);
+      overflow-x: clip;
+      position: relative;
+    }
+
+    button, input, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    #particle-field {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.75;
+    }
+
+    .studio-shell {
+      position: relative;
+      z-index: 1;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Sticky Top Chrome */
+    .studio-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bar-bg);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .topbar-row {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark { flex-shrink: 0; color: var(--ink); }
+
+    .brand-text { display: flex; flex-direction: column; min-width: 0; }
+
+    .brand-title {
+      font-family: var(--display);
+      font-size: 1.55rem;
+      line-height: 1;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-title em { font-style: italic; color: var(--accent-text); }
+
+    .brand-sub {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    .ctrl-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 12px;
+      border-radius: var(--pill);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 90ms var(--ease-out);
+    }
+
+    .ctrl-btn:hover { background: var(--surface-2); border-color: var(--line-strong); }
+    .ctrl-btn:active { transform: scale(0.97); }
+    .ctrl-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+
+    /* Scrollable Tab Rail */
+    .tab-rail-wrap {
+      border-top: 1px solid var(--line);
+      background: color-mix(in srgb, var(--surface) 62%, transparent);
+    }
+
+    .tab-rail {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 6px 18px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      scroll-snap-type: x proximity;
+    }
+
+    .tab-rail::-webkit-scrollbar { display: none; }
+
+    .tab-btn {
+      flex-shrink: 0;
+      scroll-snap-align: start;
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: var(--pill);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+    }
+
+    .tab-btn:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+    .tab-btn[aria-selected="true"] { background: var(--cta-bg); color: var(--cta-fg); border-color: transparent; }
+
+    .tab-num { font-family: var(--mono); font-size: 0.72rem; opacity: 0.72; font-variant-numeric: tabular-nums; }
+
+    /* Main Workspace */
+    .studio-main {
+      flex: 1;
+      width: 100%;
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 24px 18px 64px;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; animation: panelIn 240ms var(--ease-out); }
+
+    @keyframes panelIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .dir-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px 24px;
+      margin-bottom: 22px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .dir-title {
+      margin: 0;
+      font-family: var(--display);
+      font-weight: 400;
+      font-size: clamp(2rem, 3.6vw, 2.95rem);
+      line-height: 1.02;
+      letter-spacing: -0.02em;
+    }
+
+    .dir-title em { font-style: italic; color: var(--accent-text); }
+    .dir-lead { margin: 6px 0 0; max-width: 64ch; color: var(--muted); font-size: 0.94rem; }
+    .dir-badge-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: var(--pill);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta-pill.accent { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); color: var(--accent-text); }
+    .meta-pill.good { border-color: color-mix(in srgb, var(--good) 40%, transparent); background: var(--good-bg); color: var(--good); }
+
+    /* Shared Surface & Controls */
+    .bench-grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: 28px; align-items: start; }
+    .bench-grid.wide-left { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); }
+
+    .panel-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .section-label {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .input-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .field-label { font-size: 0.84rem; font-weight: 500; color: var(--ink); }
+
+    .input-wrap {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: var(--canvas);
+      transition: border-color 140ms var(--ease-out);
+    }
+
+    .input-wrap:focus-within { border-color: var(--accent); }
+    .input-prefix { font-family: var(--mono); font-size: 0.84rem; color: var(--muted); margin-right: 4px; user-select: none; }
+    .text-input { width: 100%; min-width: 0; min-height: 44px; border: 0; background: transparent; font-family: var(--mono); font-size: 0.9rem; outline: none; }
+
+    .textarea-input {
+      width: 100%;
+      min-height: 76px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: var(--canvas);
+      font-size: 0.88rem;
+      line-height: 1.45;
+      resize: vertical;
+    }
+
+    .textarea-input:focus { border-color: var(--accent); outline: none; }
+
+    .btn-primary, .btn-secondary, .chip-btn {
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: var(--pill);
+      font-size: 0.9rem;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 90ms var(--ease-out);
+    }
+
+    .btn-primary { border: 1px solid transparent; background: var(--cta-bg); color: var(--cta-fg); }
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
+    .btn-primary:active:not(:disabled) { transform: scale(0.98); }
+    .btn-primary:disabled { opacity: 0.48; cursor: not-allowed; }
+
+    .btn-secondary { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-2); border-color: var(--line-strong); }
+    .btn-secondary:active:not(:disabled) { transform: scale(0.98); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip-btn { padding: 6px 13px; font-family: var(--mono); font-size: 0.8rem; border: 1px solid var(--line); background: var(--canvas); color: var(--ink); }
+    .chip-btn:hover { background: var(--surface-2); border-color: var(--line-strong); }
+    .chip-btn.is-active, .chip-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+
+    .universe-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+    .uni-btn {
+      text-align: left;
+      min-height: 54px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: var(--canvas);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform 90ms var(--ease-out);
+    }
+
+    .uni-btn:hover { background: var(--surface-2); }
+    .uni-btn.is-active { border-color: var(--accent); background: var(--accent-soft); }
+    .uni-name { font-weight: 600; font-size: 0.88rem; color: var(--ink); }
+    .uni-sub { font-size: 0.76rem; color: var(--muted); line-height: 1.3; }
+
+    /* Direction 1: Foundry Forge */
+    .telemetry-rail { background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+    .telemetry-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--mono); font-size: 0.74rem; color: var(--muted); }
+    .telemetry-steps { display: flex; flex-direction: column; gap: 6px; }
+
+    .t-step {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: color-mix(in srgb, var(--surface) 70%, transparent);
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+      transition: all 180ms var(--ease-out);
+    }
+
+    .t-step.running { border-color: var(--copper); background: var(--copper-soft); color: var(--ink); }
+    .t-step.done { border-color: color-mix(in srgb, var(--good) 35%, transparent); background: var(--good-bg); color: var(--ink); }
+    .t-step-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .t-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex-shrink: 0; }
+    .t-step.running .t-dot { background: var(--copper-bright); box-shadow: 0 0 8px var(--copper-bright); }
+    .t-step.done .t-dot { background: var(--good); }
+    .t-step-ms { font-variant-numeric: tabular-nums; flex-shrink: 0; color: var(--muted); }
+
+    .forge-stage { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .card-perspective { width: 100%; max-width: 420px; perspective: 1150px; }
+
+    .foil-card {
+      --rx: 0deg; --ry: 0deg; --gx: 50%; --gy: 22%; --px: 0; --py: 0; --plate-accent: #E85B3A;
+      position: relative;
+      width: 100%;
+      aspect-ratio: 5 / 7;
+      border-radius: 20px;
+      padding: 10px;
+      background: linear-gradient(145deg, #212733, #0F131A 60%, #1C222D);
+      border: 1px solid rgba(236, 232, 222, 0.24);
+      box-shadow: 0 26px 56px -22px var(--shadow), inset 0 1px 0 rgba(255, 248, 235, 0.16);
+      transform: rotateX(var(--rx)) rotateY(var(--ry));
+      transform-style: preserve-3d;
+      transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out);
+      will-change: transform;
+      cursor: grab;
+      user-select: none;
+    }
+
+    .foil-card.is-tilting { transition: transform 45ms linear; cursor: grabbing; }
+    .foil-card.is-hitstop {
+      transform: scale(1.032) rotateZ(-0.6deg) !important;
+      box-shadow: 0 0 0 3px var(--plate-accent), 0 0 36px color-mix(in srgb, var(--plate-accent) 65%, transparent), 0 28px 60px -16px rgba(0,0,0,0.75) !important;
+      filter: contrast(1.12) brightness(1.12);
+      transition: none !important;
+    }
+    .foil-card.is-revealed { animation: cardStamp 380ms var(--spring); }
+
+    @keyframes cardStamp {
+      0% { transform: scale(1.035) rotateZ(-0.5deg); }
+      45% { transform: scale(0.985) rotateZ(0.25deg); }
+      100% { transform: scale(1) rotateZ(0deg); }
+    }
+
+    .foil-plate {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 11px;
+      overflow: hidden;
+      background: #0D1016;
+      color: #F4F0E6;
+      border: 1px solid rgba(244, 240, 230, 0.16);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .foil-art-box { position: relative; flex: 1 1 56%; min-height: 0; overflow: hidden; background: #090C11; }
+    .foil-art-box svg { width: 100%; height: 100%; display: block; }
+    .foil-art-box .depth-bg { transform: translate(calc(var(--px) * -7px), calc(var(--py) * -5px)) scale(1.06); transform-origin: center; transition: transform 80ms linear; }
+    .foil-art-box .depth-mid { transform: translate(calc(var(--px) * 3px), calc(var(--py) * 2px)); transform-origin: center; transition: transform 80ms linear; }
+    .foil-art-box .depth-fg { transform: translate(calc(var(--px) * 10px), calc(var(--py) * 7px)); transform-origin: center; transition: transform 80ms linear; }
+
+    .foil-sheen {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 6;
+      mix-blend-mode: screen;
+      opacity: 0.32;
+      background:
+        radial-gradient(circle at var(--gx) var(--gy), rgba(255, 240, 214, 0.52), rgba(255, 240, 214, 0) 48%),
+        linear-gradient(115deg, transparent 22%, rgba(240, 180, 110, 0.18) 44%, rgba(140, 182, 255, 0.16) 54%, rgba(232, 91, 58, 0.14) 64%, transparent 80%);
+      transition: opacity 200ms var(--ease-out);
+    }
+    .foil-card.is-tilting .foil-sheen { opacity: 0.85; }
+
+    .foil-top-bar { position: absolute; inset: 10px 12px auto 12px; z-index: 4; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; }
+    .foil-top-meta { display: flex; flex-direction: column; gap: 1px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85); }
+    .foil-uni { font-family: var(--mono); font-size: 0.7rem; font-weight: 600; color: #F6F2E9; }
+    .foil-handles { font-family: var(--mono); font-size: 0.68rem; color: rgba(246, 242, 233, 0.82); }
+    .foil-serial { font-family: var(--mono); font-size: 0.74rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--plate-accent); background: rgba(10, 13, 19, 0.78); border: 1px solid rgba(246, 242, 233, 0.22); padding: 2px 8px; border-radius: var(--pill); }
+
+    .foil-bottom-scrim { position: absolute; inset: auto 0 0 0; height: 112px; background: linear-gradient(to bottom, rgba(13, 16, 22, 0), rgba(13, 16, 22, 0.82) 52%, #0D1016 98%); z-index: 3; pointer-events: none; }
+    .foil-identity { position: absolute; inset: auto 14px 6px 14px; z-index: 5; display: flex; flex-direction: column; gap: 1px; }
+    .foil-class { font-family: var(--mono); font-size: 0.68rem; font-weight: 600; color: var(--plate-accent); }
+    .foil-name { margin: 0; font-family: var(--display); font-weight: 400; font-size: 1.72rem; line-height: 1; color: #F6F2E9; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7); }
+    .foil-epithet { margin: 0; font-family: var(--display); font-style: italic; font-size: 1rem; line-height: 1.15; color: rgba(244, 240, 230, 0.88); }
+
+    .foil-body { flex: 0 0 auto; padding: 8px 14px 11px; background: #0D1016; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+    .foil-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 7px 0; border-top: 1px solid rgba(244, 240, 230, 0.14); border-bottom: 1px solid rgba(244, 240, 230, 0.14); }
+    .f-stat { display: flex; flex-direction: column; gap: 3px; }
+    .f-stat-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 4px; }
+    .f-stat-label { font-size: 0.65rem; line-height: 1.15; color: rgba(244, 240, 230, 0.78); }
+    .f-stat-val { font-family: var(--mono); font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; color: #F6F2E9; }
+    .f-stat-track { height: 4px; border-radius: var(--pill); background: rgba(244, 240, 230, 0.14); overflow: hidden; }
+    .f-stat-fill { height: 100%; border-radius: var(--pill); background: var(--plate-accent); transition: width 420ms var(--ease-out); }
+
+    .foil-relic { padding: 7px 10px; border-radius: 8px; background: rgba(244, 240, 230, 0.05); border: 1px solid rgba(244, 240, 230, 0.12); }
+    .foil-subhead { display: block; font-family: var(--mono); font-size: 0.67rem; font-weight: 600; color: var(--plate-accent); margin-bottom: 2px; }
+    .foil-relic-text, .foil-flaw-text { margin: 0; font-size: 0.74rem; line-height: 1.32; color: rgba(244, 240, 230, 0.9); }
+    .foil-quote { margin: 0; font-family: var(--display); font-style: italic; font-size: 0.98rem; line-height: 1.18; color: #F6F2E9; }
+    .foil-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 5px; border-top: 1px solid rgba(244, 240, 230, 0.1); font-family: var(--mono); font-size: 0.65rem; color: rgba(244, 240, 230, 0.56); }
+
+    .foil-veil { position: absolute; inset: 0; z-index: 10; background: rgba(11, 14, 20, 0.92); backdrop-filter: blur(6px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; text-align: center; opacity: 0; pointer-events: none; transition: opacity 160ms var(--ease-out); }
+    .foil-veil.is-open { opacity: 1; pointer-events: auto; }
+    .veil-ring { width: 36px; height: 36px; border-radius: 50%; border: 2px solid rgba(244, 240, 230, 0.22); border-top-color: var(--plate-accent); animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .hud-strip { width: 100%; max-width: 420px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); font-family: var(--mono); font-size: 0.74rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+    /* Direction 2: Grimoire Specimen Card */
+    .grimoire-layout { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 28px; align-items: start; }
+    .flip-scene { width: 100%; max-width: 440px; margin: 0 auto; perspective: 1400px; }
+    .flip-card { position: relative; width: 100%; min-height: 610px; transform-style: preserve-3d; transition: transform 620ms var(--ease-out); cursor: pointer; }
+    .flip-card.is-flipped { transform: rotateY(180deg); }
+
+    .folio-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 18px;
+      padding: 14px;
+      background: var(--surface);
+      border: 1px solid color-mix(in srgb, var(--copper) 52%, var(--line));
+      box-shadow: 0 20px 44px -22px var(--shadow);
+      display: flex;
+      flex-direction: column;
+    }
+    .folio-face.back { transform: rotateY(180deg); }
+
+    .folio-inner {
+      flex: 1;
+      overflow-y: auto;
+      border: 1px solid color-mix(in srgb, var(--copper) 42%, transparent);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--copper) 6%, transparent), transparent 36%), var(--canvas);
+    }
+
+    .folio-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid color-mix(in srgb, var(--copper) 35%, transparent); font-family: var(--mono); font-size: 0.72rem; color: var(--copper); }
+    .folio-portrait-frame { height: 232px; border-radius: 8px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--copper) 48%, transparent); background: #0D1016; }
+    .folio-portrait-frame svg { width: 100%; height: 100%; display: block; }
+    .lineage-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .lineage-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--pill); border: 1px solid color-mix(in srgb, var(--copper) 45%, transparent); background: var(--copper-soft); font-family: var(--mono); font-size: 0.71rem; color: var(--ink); }
+    .folio-commit-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .folio-commit-list li { font-family: var(--mono); font-size: 0.73rem; line-height: 1.35; padding: 6px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); word-break: break-word; }
+    .folio-prompt-box { font-family: var(--mono); font-size: 0.72rem; line-height: 1.4; padding: 8px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); max-height: 92px; overflow-y: auto; }
+    .radar-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .radar-svg { width: 100%; max-width: 340px; height: auto; display: block; }
+
+    /* Direction 3: Comic Issue Cover */
+    .comic-layout { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 28px; align-items: start; }
+    .comic-cover {
+      --c-ink: #171412; --c-paper: #F4EAD3; --c-primary: #D23F1E; --c-secondary: #1E4B94; --c-gold: #D99B26;
+      width: 100%;
+      max-width: 430px;
+      margin: 0 auto;
+      aspect-ratio: 5 / 7.2;
+      border-radius: 6px;
+      background: var(--c-paper);
+      color: var(--c-ink);
+      border: 3px solid var(--c-ink);
+      box-shadow: 8px 8px 0 var(--c-ink), 0 22px 42px -18px var(--shadow);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: relative;
+      overflow: hidden;
+      transition: background-color 220ms var(--ease-out), border-color 220ms var(--ease-out);
+    }
+
+    .comic-cover[data-variant="foil"] {
+      background: linear-gradient(135deg, #1A1F29, #0F131B 50%, #232A38);
+      color: #F4EFE3;
+      border-color: var(--c-gold);
+      box-shadow: 8px 8px 0 color-mix(in srgb, var(--c-gold) 45%, #0B0D12), 0 22px 42px -18px var(--shadow);
+    }
+
+    .comic-masthead { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: stretch; border-bottom: 3px solid currentColor; padding-bottom: 8px; }
+    .comic-corner-box { border: 2px solid currentColor; background: var(--c-gold); color: #151210; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; font-family: var(--mono); font-weight: 700; }
+    .comic-price { font-size: 0.92rem; line-height: 1; }
+    .comic-issue { font-size: 0.66rem; letter-spacing: 0.04em; }
+    .comic-title-block { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+    .comic-imprint { font-family: var(--mono); font-size: 0.66rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-primary); }
+    .comic-cover[data-variant="foil"] .comic-imprint { color: var(--c-gold); }
+    .comic-banner { margin: 0; font-family: var(--display); font-size: clamp(1.8rem, 4vw, 2.35rem); line-height: 0.94; letter-spacing: -0.02em; text-transform: uppercase; }
+    .comic-subbanner { font-family: var(--mono); font-size: 0.7rem; font-weight: 600; opacity: 0.85; }
+    .comic-art-frame { position: relative; flex: 1; min-height: 220px; border: 2.5px solid currentColor; overflow: hidden; background: #101319; }
+    .comic-art-frame svg { width: 100%; height: 100%; display: block; }
+    .comic-burst { position: absolute; top: 10px; right: 10px; max-width: 170px; background: var(--c-paper); color: #151210; border: 2px solid #151210; padding: 6px 8px; box-shadow: 3px 3px 0 #151210; font-family: var(--mono); font-size: 0.66rem; font-weight: 700; line-height: 1.25; transform: rotate(2deg); }
+    .comic-caption-strip { position: absolute; inset: auto 10px 10px 10px; background: var(--c-gold); color: #151210; border: 2px solid #151210; box-shadow: 3px 3px 0 #151210; padding: 7px 10px; font-family: var(--display); font-style: italic; font-size: 1rem; line-height: 1.18; }
+    .comic-footer-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; border-top: 2.5px solid currentColor; padding-top: 7px; font-family: var(--mono); font-size: 0.68rem; }
+    .comic-barcode { display: flex; gap: 2px; height: 28px; padding: 3px 5px; background: #FFFDF7; border: 1.5px solid #151210; align-items: stretch; }
+    .comic-barcode span { display: block; background: #151210; }
+
+    /* Direction 4: Trait DNA Mixer */
+    .slider-group { display: flex; flex-direction: column; gap: 6px; }
+    .slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .slider-val { font-family: var(--mono); font-size: 0.78rem; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+    input[type="range"].dna-slider { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; min-height: 44px; margin: 0; background: transparent; cursor: pointer; }
+    input[type="range"].dna-slider::-webkit-slider-runnable-track { height: 6px; border-radius: var(--pill); background: var(--surface-2); border: 1px solid var(--line); }
+    input[type="range"].dna-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); box-shadow: 0 2px 6px var(--shadow); }
+    input[type="range"].dna-slider::-moz-range-track { height: 6px; border-radius: var(--pill); background: var(--surface-2); border: 1px solid var(--line); }
+    input[type="range"].dna-slider::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); }
+
+    .token-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
+    .token-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--canvas); font-family: var(--mono); font-size: 0.74rem; line-height: 1.25; }
+    .token-tag { font-size: 0.65rem; font-weight: 700; padding: 1px 5px; border-radius: 4px; text-transform: uppercase; }
+    .tag-style { background: var(--accent-soft); color: var(--accent-text); }
+    .tag-mood { background: var(--copper-soft); color: var(--copper); }
+    .tag-relic { background: var(--good-bg); color: var(--good); }
+    .tag-light { background: var(--cobalt-bg); color: var(--cobalt); }
+    .tag-guard { background: var(--surface-2); color: var(--muted); }
+    .prompt-raw { font-family: var(--mono); font-size: 0.76rem; line-height: 1.5; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--canvas); color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+    .dna-preview-frame { width: 100%; max-width: 360px; margin: 0 auto; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; border: 2px solid var(--line-strong); background: #0D1016; box-shadow: 0 20px 44px -20px var(--shadow); }
+    .dna-preview-frame svg { width: 100%; height: 100%; display: block; }
+
+    /* Direction 5: Collector Gallery & Share Slip */
+    .binder-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .binder-slot { text-align: left; padding: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); cursor: pointer; display: flex; flex-direction: column; transition: transform 160ms var(--ease-out), border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out); }
+    .binder-slot:hover { transform: translateY(-2px); border-color: var(--line-strong); box-shadow: 0 12px 24px -14px var(--shadow); }
+    .binder-slot.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .binder-media { position: relative; aspect-ratio: 4 / 3.6; background: #0D1016; overflow: hidden; }
+    .binder-media svg { width: 100%; height: 100%; display: block; }
+    .binder-serial { position: absolute; top: 8px; right: 8px; font-family: var(--mono); font-size: 0.7rem; padding: 2px 7px; border-radius: var(--pill); background: rgba(11, 14, 20, 0.82); color: #F4F0E6; }
+    .binder-tag-new { position: absolute; top: 8px; left: 8px; font-family: var(--mono); font-size: 0.66rem; font-weight: 600; padding: 2px 7px; border-radius: var(--pill); background: var(--accent); color: #FFFDF7; }
+    .binder-info { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 2px; }
+    .binder-uni { font-family: var(--mono); font-size: 0.69rem; color: var(--accent-text); display: flex; justify-content: space-between; gap: 6px; }
+    .binder-name { margin: 2px 0 0; font-family: var(--display); font-size: 1.32rem; line-height: 1.06; color: var(--ink); }
+    .binder-ep { margin: 0; font-size: 0.78rem; color: var(--muted); }
+
+    .og-frame { width: 100%; aspect-ratio: 1200 / 630; border-radius: 14px; overflow: hidden; background: #0D1016; color: #F4F0E6; border: 1px solid var(--line-strong); display: grid; grid-template-columns: 36% 64%; box-shadow: 0 18px 38px -18px var(--shadow); }
+    .og-art { position: relative; background: #090C10; overflow: hidden; }
+    .og-art svg { width: 100%; height: 100%; display: block; }
+    .og-copy { padding: clamp(10px, 2.2vw, 22px); display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; }
+    .og-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-family: var(--mono); font-size: clamp(0.6rem, 1.1vw, 0.74rem); }
+    .og-name { margin: 0; font-family: var(--display); font-size: clamp(1.15rem, 2.5vw, 2rem); line-height: 1.02; color: #F6F2E9; }
+    .og-ep { margin: 0; font-family: var(--display); font-style: italic; font-size: clamp(0.76rem, 1.35vw, 1.05rem); color: rgba(244, 240, 230, 0.85); }
+    .og-spoiler-seal { padding: 8px 10px; border-radius: 8px; border: 1px dashed rgba(240, 180, 110, 0.45); background: rgba(240, 180, 110, 0.08); font-family: var(--mono); font-size: clamp(0.6rem, 1vw, 0.73rem); color: #F0B46E; }
+    .og-dense-box { padding: 6px 8px; border-radius: 8px; background: rgba(244, 240, 230, 0.06); border: 1px solid rgba(244, 240, 230, 0.14); font-size: clamp(0.6rem, 1vw, 0.74rem); line-height: 1.3; color: rgba(244, 240, 230, 0.88); }
+    .meter-bar { height: 10px; border-radius: var(--pill); background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+    .meter-fill { height: 100%; border-radius: var(--pill); background: var(--accent); transition: width 320ms var(--ease-out); }
+
+    /* Audit Tab */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+    .kpi-num { font-family: var(--display); font-size: 2.1rem; line-height: 1; color: var(--ink); }
+    .kpi-num.accent { color: var(--accent-text); }
+    .kpi-label { font-family: var(--mono); font-size: 0.74rem; color: var(--muted); }
+    .audit-list { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+    .finding-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .finding-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .finding-title-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .sev-pill { font-family: var(--mono); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; padding: 3px 9px; border-radius: var(--pill); }
+    .sev-critical { background: var(--accent-soft); color: var(--accent-text); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+    .sev-high { background: var(--warn-bg); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); }
+    .sev-medium { background: var(--cobalt-bg); color: var(--cobalt); border: 1px solid color-mix(in srgb, var(--cobalt) 40%, transparent); }
+    .sev-low { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+    .finding-title { margin: 0; font-size: 1.02rem; font-weight: 600; color: var(--ink); }
+    .cite-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cite-badge { font-family: var(--mono); font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; background: var(--canvas); border: 1px solid var(--line); color: var(--muted); }
+    .finding-body { margin: 0; font-size: 0.9rem; color: var(--ink); }
+    .finding-fix { margin: 0; padding: 9px 12px; border-radius: 8px; background: var(--good-bg); border: 1px solid color-mix(in srgb, var(--good) 28%, transparent); font-size: 0.85rem; color: var(--ink); }
+
+    .roadmap-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+    .wave-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .wave-card h3 { margin: 0; font-family: var(--display); font-size: 1.45rem; font-weight: 400; line-height: 1.1; }
+    .wave-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; color: var(--muted); }
+
+    .studio-footer { border-top: 1px solid var(--line); padding: 16px 18px; font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+    .studio-footer-inner { max-width: 1260px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+
+    @media (max-width: 960px) {
+      .bench-grid, .bench-grid.wide-left, .grimoire-layout, .comic-layout { grid-template-columns: 1fr; }
+      .binder-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .roadmap-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 600px) {
+      .topbar-row { padding: 8px 12px; gap: 8px; }
+      .brand-title { font-size: 1.28rem; }
+      .brand-sub { display: none; }
+      .ctrl-label { display: none; }
+      .tab-rail { padding: 6px 12px; }
+      .studio-main { padding: 16px 12px 48px; }
+      .input-pair { grid-template-columns: 1fr; }
+      .universe-grid { grid-template-columns: 1fr; }
+      .binder-grid { grid-template-columns: 1fr; }
+      .foil-card { aspect-ratio: auto; }
+      .foil-art-box { min-height: 250px; }
+      .foil-stats { grid-template-columns: 1fr; gap: 6px; }
+      .flip-card { min-height: 650px; }
+      .og-frame { aspect-ratio: auto; grid-template-columns: 34% 66%; min-height: 196px; }
+      .og-copy { padding: 10px 12px; gap: 6px; }
+    }
+
+    html[data-motion="reduced"] * {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="particle-field" aria-hidden="true"></canvas>
+
+  <div class="studio-shell">
+    <header class="studio-topbar">
+      <div class="topbar-row">
+        <div class="brand-lockup">
+          <svg class="brand-mark" width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M16 2.5L28 16L16 29.5L4 16L16 2.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M16 9L21.5 16L16 23L10.5 16L16 9Z" fill="var(--accent)"/>
+            <circle cx="16" cy="16" r="2.2" fill="var(--canvas)"/>
+          </svg>
+          <div class="brand-text">
+            <span class="brand-title">Sigil <em>#depth Studio</em></span>
+            <span class="brand-sub">5 Playable Offline Forge Directions · 12-Finding Empirical Audit · $0.00 Spend</span>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <button type="button" id="motion-toggle" class="ctrl-btn" aria-pressed="false" aria-label="Toggle reduced motion">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="4" cy="11" r="1.8" fill="currentColor"/>
+              <circle cx="8" cy="7.5" r="1.5" fill="currentColor" opacity="0.7"/>
+              <circle cx="12" cy="4" r="1.2" fill="currentColor" opacity="0.45"/>
+              <path d="M3 12C6 9 9 6 13 3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+            <span class="ctrl-label" id="motion-label">Motion: Full</span>
+          </button>
+
+          <button type="button" id="theme-toggle" class="ctrl-btn" aria-label="Switch color theme">
+            <svg id="theme-icon-sun" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M8 1.2v2m0 9.6v2M1.2 8h2m9.6 0h2M3.2 3.2l1.4 1.4m6.8 6.8 1.4 1.4M3.2 12.8l1.4-1.4m6.8-6.8 1.4-1.4" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+            </svg>
+            <svg id="theme-icon-moon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="display:none">
+              <path d="M13.6 9.3A5.2 5.2 0 0 1 6.7 2.4a5.9 5.9 0 1 0 6.9 6.9Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+            </svg>
+            <span class="ctrl-label" id="theme-label">Light</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="tab-rail-wrap">
+        <div class="tab-rail" role="tablist" aria-label="Sigil depth studio directions">
+          <button type="button" class="tab-btn" role="tab" id="tab-d1" aria-controls="panel-d1" aria-selected="true" data-tab="d1">
+            <span class="tab-num">01</span><span>Foundry Forge</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-d2" aria-controls="panel-d2" aria-selected="false" data-tab="d2">
+            <span class="tab-num">02</span><span>Grimoire Specimen</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-d3" aria-controls="panel-d3" aria-selected="false" data-tab="d3">
+            <span class="tab-num">03</span><span>Comic Cover</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-d4" aria-controls="panel-d4" aria-selected="false" data-tab="d4">
+            <span class="tab-num">04</span><span>Trait DNA Mixer</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-d5" aria-controls="panel-d5" aria-selected="false" data-tab="d5">
+            <span class="tab-num">05</span><span>Collector Gallery</span>
+          </button>
+          <button type="button" class="tab-btn" role="tab" id="tab-audit" aria-controls="panel-audit" aria-selected="false" data-tab="audit">
+            <span class="tab-num">AUD</span><span>12 Findings</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="studio-main">
+      <!-- DIRECTION 1: FOUNDRY FORGE -->
+      <section class="panel active" id="panel-d1" role="tabpanel" aria-labelledby="tab-d1">
+        <div class="dir-head">
+          <div>
+            <h1 class="dir-title">Foundry Forge with <em>65ms Hitstop</em> &amp; Depth-Map Foil</h1>
+            <p class="dir-lead">Replaces Sigil's blind 3.2s spinner with live streaming trait telemetry, particle flow into the press, a 65ms Balatro hitstop impact reveal, and a strict 5:7 depth-layered foil card.</p>
+          </div>
+          <div class="dir-badge-row">
+            <span class="meta-pill accent">Fixes Audit #2 &amp; #6</span>
+            <span class="meta-pill good">Offline Deterministic · $0.00</span>
+          </div>
+        </div>
+
+        <div class="bench-grid">
+          <form class="panel-box" id="d1-form" novalidate>
+            <div class="input-pair">
+              <div class="field">
+                <label class="field-label" for="d1-github">GitHub username</label>
+                <div class="input-wrap">
+                  <span class="input-prefix" aria-hidden="true">gh/</span>
+                  <input id="d1-github" class="text-input" type="text" autocomplete="off" spellcheck="false" placeholder="torvalds" value="torvalds" />
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="d1-x">X handle</label>
+                <div class="input-wrap">
+                  <span class="input-prefix" aria-hidden="true">@</span>
+                  <input id="d1-x" class="text-input" type="text" autocomplete="off" spellcheck="false" placeholder="mitchellh" value="" />
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <button type="button" id="d1-booster-toggle" class="btn-secondary" style="align-self:flex-start" aria-expanded="false" aria-controls="d1-booster-box">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <span>Paste X bio or posts booster (optional)</span>
+              </button>
+              <div id="d1-booster-box" style="display:none;margin-top:6px;">
+                <label class="field-label" for="d1-xctx" style="display:block;margin-bottom:4px;">X bio or 1-3 signature posts</label>
+                <textarea id="d1-xctx" class="textarea-input" maxlength="1200" placeholder="Paste recent X posts or bio to steer relic, flaw, and deterministic cache hash..."></textarea>
+              </div>
+            </div>
+
+            <div>
+              <p class="section-label" style="margin-bottom:8px;">Genre Universe (Sigil Taxonomy)</p>
+              <div class="universe-grid" id="d1-universes" role="radiogroup" aria-label="Genre universe"></div>
+            </div>
+
+            <p id="d1-error" style="display:none;margin:0;padding:10px 12px;border-radius:8px;background:var(--accent-soft);color:var(--accent-text);font-size:0.86rem;" role="alert"></p>
+
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <button type="submit" id="d1-submit" class="btn-primary" style="flex:1;">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M8 1.5L13.5 8L8 14.5L2.5 8L8 1.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <circle cx="8" cy="8" r="1.8" fill="currentColor"/>
+                </svg>
+                <span>Forge Depth-Map Plate</span>
+              </button>
+              <button type="button" id="d1-hitstop-replay" class="btn-secondary">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M13 8a5 5 0 1 1-1.4-3.5M13 3v3h-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Replay 65ms Stamp</span>
+              </button>
+            </div>
+
+            <div>
+              <p class="section-label" style="margin-bottom:8px;">Real GitHub Dossiers (Instant Press)</p>
+              <div class="chip-row" id="d1-presets"></div>
+            </div>
+
+            <div class="telemetry-rail" aria-live="polite">
+              <div class="telemetry-head">
+                <span>STREAMING EXTRACTION TELEMETRY</span>
+                <span id="d1-trace-total">Ready · 0ms</span>
+              </div>
+              <div class="telemetry-steps" id="d1-steps"></div>
+            </div>
+          </form>
+
+          <div class="forge-stage">
+            <div class="card-perspective">
+              <article class="foil-card" id="d1-card" tabindex="0" aria-label="Interactive 3D depth-map foil character card">
+                <div class="foil-plate" id="d1-plate"></div>
+                <div class="foil-veil" id="d1-veil" role="status" aria-live="polite">
+                  <div class="veil-ring" aria-hidden="true"></div>
+                  <strong style="font-family:var(--display);font-size:1.55rem;font-weight:400;color:#F6F2E9;" id="d1-veil-title">Streaming Dossier…</strong>
+                  <span style="font-family:var(--mono);font-size:0.78rem;color:rgba(244,240,230,0.8);" id="d1-veil-step">Reading api.github.com…</span>
+                </div>
+              </article>
+            </div>
+
+            <div class="hud-strip">
+              <span id="d1-hud-tilt">Tilt: 0.0° / 0.0°</span>
+              <span id="d1-hud-ratio">Plate: 5:7 locked</span>
+              <span id="d1-hud-fps">Sheen: 60fps</span>
+            </div>
+
+            <div class="chip-row" style="justify-content:center;">
+              <button type="button" class="chip-btn" data-tilt-preset="-5,5">Tilt NW</button>
+              <button type="button" class="chip-btn" data-tilt-preset="5,-5">Tilt SE</button>
+              <button type="button" class="chip-btn" data-tilt-preset="0,0">Reset Plane</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DIRECTION 2: GRIMOIRE SPECIMEN CARD -->
+      <section class="panel" id="panel-d2" role="tabpanel" aria-labelledby="tab-d2">
+        <div class="dir-head">
+          <div>
+            <h1 class="dir-title">Grimoire Specimen Folio with <em>3D Flip</em> &amp; Stat Radar</h1>
+            <p class="dir-lead">Archival ink-and-copper collector folio exposing every hidden provenance signal Sigil already fetches: verbatim GitHub commits, lineage seals, 6-axis stat radar, and back-of-card model receipts.</p>
+          </div>
+          <div class="dir-badge-row">
+            <span class="meta-pill accent">Fixes Audit #8</span>
+            <span class="meta-pill">Click Card or Button to Flip</span>
+          </div>
+        </div>
+
+        <div class="panel-box" style="margin-bottom:20px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+            <p class="section-label">Select Archival Specimen</p>
+            <button type="button" id="d2-flip-btn" class="btn-primary">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M2.5 8c0-2.5 2.5-4.5 5.5-4.5s5.5 2 5.5 4.5-2.5 4.5-5.5 4.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+                <path d="M5.5 10.5L2.5 12.5L4.5 14.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span id="d2-flip-label">Flip to Provenance Back</span>
+            </button>
+          </div>
+          <div class="chip-row" id="d2-selector"></div>
+        </div>
+
+        <div class="grimoire-layout">
+          <div class="flip-scene">
+            <div class="flip-card" id="d2-flip-card" role="button" tabindex="0" aria-pressed="false" aria-label="Grimoire specimen card, press to flip between front plate and provenance back">
+              <div class="folio-face front" id="d2-front"></div>
+              <div class="folio-face back" id="d2-back"></div>
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <p class="section-label">6-Axis Specimen Stat Radar</p>
+              <span class="meta-pill" id="d2-radar-score">Composite: 0</span>
+            </div>
+            <div class="radar-wrap">
+              <svg class="radar-svg" id="d2-radar" viewBox="0 0 340 310" role="img" aria-label="Six axis developer specimen stat radar"></svg>
+            </div>
+            <div id="d2-axis-readout" style="padding:10px 12px;border-radius:10px;background:var(--canvas);border:1px solid var(--line);font-family:var(--mono);font-size:0.78rem;color:var(--ink);"></div>
+            <div>
+              <p class="section-label" style="margin-bottom:8px;">Lineage &amp; Signal Seals</p>
+              <div class="lineage-row" id="d2-lineage"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DIRECTION 3: COMIC ISSUE COVER -->
+      <section class="panel" id="panel-d3" role="tabpanel" aria-labelledby="tab-d3">
+        <div class="dir-head">
+          <div>
+            <h1 class="dir-title">Comic Issue Cover with <em>Live Genre</em> &amp; Halftone Switch</h1>
+            <p class="dir-lead">Reimagines Sigil's card as a bold collector newsstand issue. Switch live between Sci-Fi, Fantasy, Pulp Comic, and Cyberpunk Noir to see masthead, Ben-Day halftone screen, color stock, and vector plate transform instantly.</p>
+          </div>
+          <div class="dir-badge-row">
+            <span class="meta-pill accent">Live Genre Switch</span>
+            <span class="meta-pill">Pure SVG Ben-Day Halftone</span>
+          </div>
+        </div>
+
+        <div class="comic-layout">
+          <article class="comic-cover" id="d3-cover" data-variant="newsprint" aria-label="Collector comic issue cover"></article>
+
+          <div class="panel-box">
+            <div>
+              <p class="section-label" style="margin-bottom:8px;">1. Live Genre Issue Switch</p>
+              <div class="chip-row" id="d3-genre-switch" role="radiogroup" aria-label="Comic genre edition"></div>
+            </div>
+
+            <div>
+              <p class="section-label" style="margin-bottom:8px;">2. Featured Character Dossier</p>
+              <div class="chip-row" id="d3-char-switch"></div>
+            </div>
+
+            <div>
+              <p class="section-label" style="margin-bottom:8px;">3. Print Stock Variant</p>
+              <div class="chip-row">
+                <button type="button" class="chip-btn is-active" data-stock="newsprint" aria-pressed="true">Mint 9.8 Newsprint</button>
+                <button type="button" class="chip-btn" data-stock="foil" aria-pressed="false">Archival Copper Foil</button>
+              </div>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label class="field-label" for="d3-halftone">Ben-Day Halftone Screen Density</label>
+                <span class="slider-val" id="d3-halftone-val">55%</span>
+              </div>
+              <input id="d3-halftone" class="dna-slider" type="range" min="10" max="100" value="55" />
+            </div>
+
+            <div style="padding:12px;border-radius:10px;background:var(--canvas);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px;">
+              <span class="section-label">Active Genre Art Direction (from src/shared/types.ts)</span>
+              <p id="d3-art-dir" style="margin:0;font-size:0.84rem;color:var(--muted);"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DIRECTION 4: TRAIT DNA MIXER -->
+      <section class="panel" id="panel-d4" role="tabpanel" aria-labelledby="tab-d4">
+        <div class="dir-head">
+          <div>
+            <h1 class="dir-title">Trait DNA Mixer &amp; <em>Pre-Flight Prompt</em> Token Inspector</h1>
+            <p class="dir-lead">Tune mood, relic focus, lighting key, and palette bias while inspecting the exact deterministic prompt tokens and KV cache key before burning a ~$0.0383 Nano Banana 3 credit.</p>
+          </div>
+          <div class="dir-badge-row">
+            <span class="meta-pill accent">Fixes Audit #4 &amp; #9</span>
+            <span class="meta-pill good" id="d4-cost-pill">Cache Hit · $0.0000</span>
+          </div>
+        </div>
+
+        <div class="bench-grid wide-left">
+          <div class="panel-box">
+            <div>
+              <p class="section-label" style="margin-bottom:8px;">Base Profile &amp; Universe</p>
+              <div class="chip-row" id="d4-chars" style="margin-bottom:8px;"></div>
+              <div class="chip-row" id="d4-unis"></div>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label class="field-label" for="dna-mood">Mood &amp; Dramatic Intensity</label>
+                <span class="slider-val" id="dna-mood-val">62 · Chiaroscuro Mythic</span>
+              </div>
+              <input id="dna-mood" class="dna-slider" type="range" min="0" max="100" value="62" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label class="field-label" for="dna-relic">Signature Relic Prominence</label>
+                <span class="slider-val" id="dna-relic-val">74 · Heroic Artifact Focus</span>
+              </div>
+              <input id="dna-relic" class="dna-slider" type="range" min="0" max="100" value="74" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label class="field-label" for="dna-light">Lighting Key &amp; Rim Contrast</label>
+                <span class="slider-val" id="dna-light-val">48 · Warm Candle &amp; Ember Rim</span>
+              </div>
+              <input id="dna-light" class="dna-slider" type="range" min="0" max="100" value="48" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label class="field-label" for="dna-palette">Palette Temperature Bias</label>
+                <span class="slider-val" id="dna-palette-val">55 · Burnished Copper &amp; Vermilion</span>
+              </div>
+              <input id="dna-palette" class="dna-slider" type="range" min="0" max="100" value="55" />
+            </div>
+
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                <p class="section-label">Deterministic Prompt Tokens</p>
+                <span class="meta-pill" id="d4-token-meta">0 chars / 900 cap</span>
+              </div>
+              <div class="token-cloud" id="d4-tokens"></div>
+            </div>
+
+            <div>
+              <p class="section-label" style="margin-bottom:6px;">Assembled Visual Prompt (Sent to Nano Banana 3)</p>
+              <div class="prompt-raw" id="d4-prompt-raw"></div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+              <button type="button" id="d4-mint-btn" class="btn-primary">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <span>Mint Tuned Variant to Binder (Offline)</span>
+              </button>
+              <button type="button" id="d4-reset-btn" class="btn-secondary">Reset Baseline DNA</button>
+              <span id="d4-cache-key" style="font-family:var(--mono);font-size:0.72rem;color:var(--muted);"></span>
+            </div>
+          </div>
+
+          <div class="panel-box" style="align-items:center;">
+            <p class="section-label" style="align-self:flex-start;">Live Pre-Flight Plate Preview</p>
+            <div class="dna-preview-frame" id="d4-preview"></div>
+            <div style="width:100%;padding:10px 12px;border-radius:10px;background:var(--canvas);border:1px solid var(--line);font-size:0.82rem;color:var(--muted);" id="d4-guardrail-note">
+              Guardrails locked: stylized illustrated archetype, upper-two-thirds framing, zero text/letters/watermarks/borders inside image.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DIRECTION 5: COLLECTOR GALLERY & SHARE SLIP -->
+      <section class="panel" id="panel-d5" role="tabpanel" aria-labelledby="tab-d5">
+        <div class="dir-head">
+          <div>
+            <h1 class="dir-title">Collector Binder Wall, <em>Spoiler-Free OG</em> &amp; Credit Meter</h1>
+            <p class="dir-lead">Surfaces the recent community cards currently discarded by api.ts, upgrades the 1200x630 X share card with a spoiler-free teaser mode, and makes unit economics &amp; KV burst leaks visible.</p>
+          </div>
+          <div class="dir-badge-row">
+            <span class="meta-pill accent">Fixes Audit #1, #7, #8 &amp; #9</span>
+            <span class="meta-pill" id="d5-count-pill">6 Cards in Binder</span>
+          </div>
+        </div>
+
+        <div class="panel-box" style="margin-bottom:20px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+            <p class="section-label">Collector Binder Wall (Showcase + Session Forged)</p>
+            <div class="chip-row" id="d5-filters" role="group" aria-label="Filter binder by universe"></div>
+          </div>
+          <div class="binder-grid" id="d5-binder"></div>
+        </div>
+
+        <div class="bench-grid">
+          <div class="panel-box">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+              <p class="section-label">1200x630 X Share Card Preview</p>
+              <div class="chip-row">
+                <button type="button" class="chip-btn is-active" data-og-mode="spoiler-free" aria-pressed="true">Spoiler-Free Teaser</button>
+                <button type="button" class="chip-btn" data-og-mode="live-dense" aria-pressed="false">Current Live OG</button>
+              </div>
+            </div>
+
+            <div class="og-frame" id="d5-og-preview" aria-label="OpenGraph 1200 by 630 preview"></div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <button type="button" id="d5-copy-link" class="btn-primary">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.4"/>
+                  <path d="M3.5 10.5H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                </svg>
+                <span id="d5-copy-label">Copy Share Link</span>
+              </button>
+              <button type="button" id="d5-export-svg" class="btn-secondary">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M8 1.8v8M4.5 6.8L8 10.3l3.5-3.5M2.3 10.5v2.7a1 1 0 0 0 1 1h9.4a1 1 0 0 0 1-1v-2.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Export Vector Card (.svg)</span>
+              </button>
+            </div>
+            <p id="d5-share-url" style="margin:0;font-family:var(--mono);font-size:0.74rem;color:var(--muted);word-break:break-all;"></p>
+          </div>
+
+          <div class="panel-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <p class="section-label">Transparent Credit &amp; Unit-Economics Meter</p>
+              <span class="meta-pill good">RADAR Verified Costs</span>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:0.78rem;">
+                <span>Hourly IP Quota (HOURLY_IP_LIMIT = 10)</span>
+                <strong id="d5-quota-hourly">0 / 10 used</strong>
+              </div>
+              <div class="meter-bar"><div class="meter-fill" id="d5-meter-hourly" style="width:0%"></div></div>
+
+              <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:0.78rem;margin-top:4px;">
+                <span>Studio Daily Cap (GLOBAL_DAILY_LIMIT = 300)</span>
+                <strong id="d5-quota-global">0 / 300 ($0.00 / $11.49)</strong>
+              </div>
+              <div class="meter-bar"><div class="meter-fill" id="d5-meter-global" style="width:0%;background:var(--copper);"></div></div>
+            </div>
+
+            <div style="padding:10px 12px;border-radius:10px;background:var(--canvas);border:1px solid var(--line);font-family:var(--mono);font-size:0.75rem;display:flex;flex-direction:column;gap:4px;">
+              <div><strong>Fresh Forge Cost:</strong> ~$0.0383 (Helium $0.0047 + Nano Banana 3 $0.0336)</div>
+              <div><strong>Cache / Showcase Hit:</strong> $0.0000 (KV + R2 immutable serve)</div>
+              <div><strong>Simulated Session Spend:</strong> <span id="d5-sim-spend" style="color:var(--accent-text);font-weight:700;">$0.0000</span> (actual spend: $0.00)</div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" id="d5-burst-kv" class="btn-secondary" style="flex:1;">Simulate 5-Tab Burst (Current KV)</button>
+              <button type="button" id="d5-burst-do" class="btn-secondary" style="flex:1;">Simulate 5-Tab Burst (DO Lease)</button>
+            </div>
+            <p id="d5-burst-log" style="margin:0;padding:10px 12px;border-radius:8px;background:var(--canvas);border:1px solid var(--line);font-family:var(--mono);font-size:0.74rem;color:var(--muted);">
+              Click a burst simulation to compare Sigil's current non-atomic KV check (rateLimit.ts:67-138) against a Durable Object atomic reservation lease.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- AUDIT TAB: 12 EMPIRICAL FINDINGS & 3-WAVE ROADMAP -->
+      <section class="panel" id="panel-audit" role="tabpanel" aria-labelledby="tab-audit">
+        <div class="dir-head">
+          <div>
+            <h1 class="dir-title">Empirical Codebase Audit: <em>12 Verified Findings</em></h1>
+            <p class="dir-lead">Grounded in full source inspection of Sigil v1.0.0 (c9a8874), npm test (17/17 pass), Vite production build, and live headless Chrome measurements at 1440px and 390px in Light &amp; Dark themes.</p>
+          </div>
+          <div class="dir-badge-row">
+            <span class="meta-pill good">17/17 Tests Pass</span>
+            <span class="meta-pill">Vite Build: 985ms</span>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-num accent">2</span>
+            <span class="kpi-label">Critical (Cost Race &amp; Serial Wait)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-num">4</span>
+            <span class="kpi-label">High (Cache, Injection, 390px, 5:7)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-num">5</span>
+            <span class="kpi-label">Medium (OG, API Drop, Evals)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-num">8</span>
+            <span class="kpi-label">Tap Targets &lt; 44px in Chrome</span>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+            <p class="section-label">Filter Findings by Severity</p>
+            <div class="chip-row" id="audit-filters" role="group" aria-label="Filter audit findings by severity"></div>
+          </div>
+          <div class="audit-list" id="audit-list"></div>
+        </div>
+
+        <div style="margin-top:26px;">
+          <h2 class="dir-title" style="font-size:2rem;margin-bottom:6px;">3-Wave <em>Ship Roadmap</em> for Sigil v1.1</h2>
+          <p class="dir-lead" style="margin-top:0;">Sequenced to eliminate cost leakage first, close mobile &amp; card craft gaps second, and ship depth features with real intelligence evals third.</p>
+          <div class="roadmap-grid">
+            <div class="wave-card">
+              <span class="meta-pill accent" style="align-self:flex-start;">Wave 1 · Cost &amp; Integrity</span>
+              <h3>Atomic Quota &amp; Cache Discipline</h3>
+              <ul>
+                <li>Replace KV read-modify-write in <code>rateLimit.ts</code> with Durable Object atomic lease + singleflight coalescing.</li>
+                <li>Separate <code>env.preview</code> KV/R2 bindings in <code>wrangler.jsonc</code> from production.</li>
+                <li>Normalize <code>effectiveX</code> and <code>xContext</code> whitespace before cache lookup; fence untrusted dossier text in <code>synthesize.ts</code>.</li>
+              </ul>
+            </div>
+            <div class="wave-card">
+              <span class="meta-pill" style="align-self:flex-start;">Wave 2 · Tactile Press &amp; Mobile</span>
+              <h3>Streaming Forge &amp; 5:7 Card Craft</h3>
+              <ul>
+                <li>Stream NDJSON stage telemetry from <code>/api/forge</code> with real 65ms reveal stamp and <code>AbortController</code>.</li>
+                <li>Raise all 8 undersized controls (<code>.forge-booster-toggle</code>, <code>.forge-chip</code>, <code>.filter-pill</code>, <code>.card-x-notice-btn</code>) to <code>&gt;=44px</code>; stack inputs cleanly at 390px.</li>
+                <li>Enforce 5:7 card aspect and wrap/shorten stat labels so 0/6 showcase stats truncate.</li>
+              </ul>
+            </div>
+            <div class="wave-card">
+              <span class="meta-pill good" style="align-self:flex-start;">Wave 3 · Collector Depth &amp; Evals</span>
+              <h3>Back Flip, DNA Pre-Flight &amp; Evals</h3>
+              <ul>
+                <li>Wire <code>data.recent</code> from <code>/api/gallery</code> into the binder wall and add 3D back-of-card provenance flip.</li>
+                <li>Add Spoiler-Free OG option with embedded Manaburn fonts in <code>ogImage.ts</code>.</li>
+                <li>Ship automated grounding + injection eval suite for <code>synthesizeCharacter()</code> and <code>renderOgCardPng()</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="studio-footer">
+      <div class="studio-footer-inner">
+        <span>Sigil #depth Studio · Built strictly inside docs/labs/sigil-depth-studio.html · Zero CDN · Zero Emojis · $0.00 Spend</span>
+        <span>Grounded in misty-step/sigil@c9a8874</span>
+      </div>
+    </footer>
+  </div>
+  <script>
+    (() => {
+      'use strict';
+
+      /* 1. REAL SIGIL TAXONOMY & 6 PRE-SEEDED SHOWCASE DOSSIERS */
+      const UNIVERSES = [
+        {
+          id: 'sci-fi-space-opera',
+          label: 'Sci-Fi Space Opera',
+          shortLabel: 'Space Opera',
+          comicLabel: 'Sci-Fi',
+          tagline: 'Star-guild regalia, orbital telemetry, gilded astrolabes',
+          plateAccent: '#F09B4B',
+          comicPalette: { primary: '#D96B27', secondary: '#1B4B7A', gold: '#F0B84B', paper: '#EFE6D2' },
+          artDirection: 'retro-futurist painted sci-fi space opera book cover illustration (Moebius and classic paperback guild aesthetic), luminous nebula rim light, ornate star-navigator regalia, stylized illustrated character archetype, never a photorealistic likeness of a living person'
+        },
+        {
+          id: 'dark-high-fantasy',
+          label: 'Dark High Fantasy',
+          shortLabel: 'High Fantasy',
+          comicLabel: 'Fantasy',
+          tagline: 'Candlelit grimoires, weathered iron, ancient oaths',
+          plateAccent: '#F07154',
+          comicPalette: { primary: '#A82E1B', secondary: '#2E263D', gold: '#D99B4E', paper: '#ECE1CB' },
+          artDirection: 'lush oil-painted dark high fantasy collectible card illustration, dramatic chiaroscuro candlelight, weathered brass and obsidian relics, cloaked or armored mythic archetype, painterly brushwork, never a photorealistic likeness of a living person'
+        },
+        {
+          id: 'silver-age-graphic-novel',
+          label: 'Silver-Age Graphic Novel',
+          shortLabel: 'Graphic Novel',
+          comicLabel: 'Pulp Comic',
+          tagline: 'Heavy brush ink, halftone dots, bold heroic drama',
+          plateAccent: '#F26B4E',
+          comicPalette: { primary: '#C83A1B', secondary: '#1E4B94', gold: '#E8B638', paper: '#F5EBD4' },
+          artDirection: 'bold 1960s silver-age comic book cover illustration, expressive brush inks, printed Ben-Day halftone shading, warm vermilion, ochre, and cobalt palette, stylized costumed comic archetype, never a photorealistic likeness of a living person'
+        },
+        {
+          id: 'cyberpunk-noir',
+          label: 'Cyberpunk Noir',
+          shortLabel: 'Cyberpunk Noir',
+          comicLabel: 'Noir',
+          tagline: 'Rain-slicked sodium light, analog decks, shadow intrigue',
+          plateAccent: '#7EA2FF',
+          comicPalette: { primary: '#3A6BE8', secondary: '#1C2233', gold: '#F0A44B', paper: '#E6E2D6' },
+          artDirection: 'moody rain-soaked neo-noir cyberpunk painted graphic illustration, sodium-vapor amber and cool cyan reflections, weathered trench coat and glowing analog cyberdeck, dramatic shadow framing, stylized fictional character archetype, never a photorealistic likeness of a living person'
+        }
+      ];
+
+      const UNIVERSE_MAP = Object.fromEntries(UNIVERSES.map(u => [u.id, u]));
+
+      const SHOWCASE_CARDS = [
+        {
+          slug: 'torvalds-dark-high-fantasy',
+          serial: '001',
+          universe: 'dark-high-fantasy',
+          characterName: 'Linus Torvalds',
+          epithet: 'Sovereign of the Obsidian Kernel',
+          characterClass: 'Level 99 Bare-Metal Archon',
+          signatureRelic: {
+            name: 'The 1590A Fuzz Box',
+            lore: 'Forged in C and OpenSCAD, this AudioNoise relic channels analog thunder from a tiny brass enclosure.',
+            repoRef: 'AudioNoise'
+          },
+          stats: [
+            { label: 'Pure C Mastery', value: 99 },
+            { label: 'Analog Fuzz Tone', value: 84 },
+            { label: 'Subtle Diplomacy', value: 7 }
+          ],
+          fatalFlaw: 'Will abandon empire-building to tweak a private uemacs fork or colorize spelling mistakes in less.',
+          flavorQuote: 'Talk is cheap. Show me the schematic and fix your spelling before I read the diff.',
+          visualPrompt: 'Lush oil-painted dark high fantasy collectible card illustration of a stern artificer-king holding an arcane brass stompbox wound with glowing copper filaments inside a candlelit stone workshop.',
+          relicKind: 'stompbox',
+          provenance: {
+            github: 'torvalds', x: '', xStatus: 'none', followers: 334372, publicRepos: 13, languages: ['C', 'OpenSCAD'],
+            topRepos: [
+              { name: 'AudioNoise', description: 'Random digital audio effects', language: 'C', stars: 4550 },
+              { name: 'GuitarPedal', description: 'Linus learns analog circuits', language: 'C', stars: 2563 },
+              { name: 'uemacs', description: 'Random version of microemacs with private modifications', language: 'C', stars: 2223 }
+            ],
+            recentCommits: [
+              'linux: gpio: mvebu: report the PWM polarity in .get_state()',
+              'linux: gpio: mvebu: restore line configuration in the noirq phase',
+              'linux: ASoC: Intel: soc-acpi-intel-rpl-match: add rt722 l0 support',
+              'linux: ASoC: Intel: sof_sdw: Add quirk for HP OMEN 16 board 8A4D'
+            ],
+            synthesisModel: 'google/gemini-helium', imageModel: 'google/gemini-nano-banana-3', cached: true, isShowcase: true
+          }
+        },
+        {
+          slug: 'mitchellh-sci-fi-space-opera',
+          serial: '002',
+          universe: 'sci-fi-space-opera',
+          characterName: 'Mitchell Hashimoto',
+          epithet: 'Warden of the Vouched Guild',
+          characterClass: 'Level 99 Zig-Go Navigator',
+          signatureRelic: {
+            name: 'The Sovereign Vouch Ledger',
+            lore: 'A crystalline Nushell codex forged in vouch that bars unverified drifters from entering the orbital sector.',
+            repoRef: 'vouch'
+          },
+          stats: [
+            { label: 'Zig Binding Craft', value: 97 },
+            { label: 'Trust Gatekeeping', value: 94 },
+            { label: 'Public Commit Noise', value: 12 }
+          ],
+          fatalFlaw: 'Refuses to ship anything on the main galactic relay until it is mirrored, bound in Zig, and off-grid.',
+          flavorQuote: 'No vouch, no docking clearance. Return with a tangled.org scroll.',
+          visualPrompt: 'Retro-futurist painted sci-fi space opera book cover illustration of a mythic star-navigator in brass-and-ceramic vacuum regalia elevating a glowing crystalline ledger above an orbital shipyard.',
+          relicKind: 'ledger',
+          provenance: {
+            github: 'mitchellh', x: 'mitchellh', xStatus: 'blocked', followers: 25880, publicRepos: 119, languages: ['Nushell', 'Go', 'Zig'],
+            topRepos: [
+              { name: 'vouch', description: 'A community trust management system based on explicit vouches.', language: 'Nushell', stars: 5248 },
+              { name: 'go-libghostty', description: 'Go bindings for libghostty-vt', language: 'Go', stars: 171 },
+              { name: 'zig-quickjs-ng', description: 'Zig build and bindings for quickjs-ng', language: 'Zig', stars: 123 }
+            ],
+            recentCommits: [
+              'ghostty: datastruct: recheck for room when a timed push times out',
+              'nixos-config: update mbp',
+              'ghostty: input: fixes for win32 key records on non-US layouts',
+              'ghostty: terminal: fix crash when cloneRow is used without managed mem space'
+            ],
+            synthesisModel: 'google/gemini-helium', imageModel: 'google/gemini-nano-banana-3', cached: true, isShowcase: true
+          }
+        },
+        {
+          slug: 'gaearon-silver-age-graphic-novel',
+          serial: '003',
+          universe: 'silver-age-graphic-novel',
+          characterName: 'Dan the Surreal',
+          epithet: 'Architect of the Surreal Proofs',
+          characterClass: 'Level 99 Lean Mystic',
+          signatureRelic: {
+            name: "Conway's Refinement Prism",
+            lore: 'Forged from pure logic inside conway-refinement, it shatters ambiguous edge cases into indisputable axioms.',
+            repoRef: 'conway-refinement'
+          },
+          stats: [
+            { label: 'Formal Proof Power', value: 98 },
+            { label: 'Bug Repro Speed', value: 91 },
+            { label: 'Bio Word Count', value: 1 }
+          ],
+          fatalFlaw: "Will abandon Earth's front-end crises mid-battle to prove a theorem about surreal number birthdays.",
+          flavorQuote: 'If the universe cannot be type-checked in Lean, perhaps it deserves to be refactored.',
+          visualPrompt: 'Bold 1960s silver-age comic book cover illustration with heavy brush inks and Ben-Day halftone dots of a costumed cosmic scholar hovering amidst geometric polyhedra and floating prisms.',
+          relicKind: 'prism',
+          provenance: {
+            github: 'gaearon', x: 'dan_abramov2', xStatus: 'blocked', followers: 92776, publicRepos: 303, languages: ['Lean', 'JavaScript'],
+            topRepos: [
+              { name: 'conway-refinement', description: "A proof of Conway's refinement conjecture in Lean", language: 'Lean', stars: 61 },
+              { name: 'gonshor-birthday', description: "A proof of Gonshor's conjecture on birthdays of surreal products in Lean.", language: 'Lean', stars: 8 },
+              { name: 'next-cc-activity-problem', description: 'Minimal repro repository', language: 'JavaScript', stars: 3 }
+            ],
+            recentCommits: [
+              'react: Use test implementations to type dynamic feature flags ( #38754 )',
+              'react: Guard ledger creation when Flight ledgers are disabled ( #38755 )',
+              'react: Fix: render phase update lost when a skipped update renders later',
+              'react: [DOM] Fix onToggle not called on a hydrated dialog ( #37262 )'
+            ],
+            synthesisModel: 'google/gemini-helium', imageModel: 'google/gemini-nano-banana-3', cached: true, isShowcase: true
+          }
+        },
+        {
+          slug: 'rauchg-cyberpunk-noir',
+          serial: '004',
+          universe: 'cyberpunk-noir',
+          characterName: 'Guillermo Rauch',
+          epithet: 'Syndicate Boss of the Edge',
+          characterClass: 'Level 99 Deploy Archon',
+          signatureRelic: {
+            name: 'The Groove-Up Phonograph',
+            lore: 'A rain-slicked analog deck spinning vinyl straight from raw groove physics to drown out cold-start whispers.',
+            repoRef: 'vinyl'
+          },
+          stats: [
+            { label: 'Post-Quantum Paranoia', value: 97 },
+            { label: 'Winamp Nostalgia', value: 92 },
+            { label: 'Browser Patience', value: 4 }
+          ],
+          fatalFlaw: 'Will rewrite an entire 2003 media player in pure Web Components just to avoid shipping a single byte of bloat.',
+          flavorQuote: 'Quietly plotting off-grid until the whole skyline renders to PNG without a browser.',
+          visualPrompt: 'Moody rain-soaked neo-noir cyberpunk painted illustration of a syndicate architect in a dark trench coat holding an analog cyberdeck fused with a miniature spinning vinyl turntable.',
+          relicKind: 'turntable',
+          provenance: {
+            github: 'rauchg', x: 'rauchg', xStatus: 'blocked', followers: 17721, publicRepos: 149, languages: ['TypeScript', 'JavaScript'],
+            topRepos: [
+              { name: 'gdp-ts', description: 'TypeScript repository', language: 'TypeScript', stars: 870 },
+              { name: 'vinyl', description: 'A record player simulated from the groove up', language: 'JavaScript', stars: 170 },
+              { name: 'xeet', description: 'X posts rendered to PNG without a browser, in safe Rust and WebAssembly.', language: 'JavaScript', stars: 165 }
+            ],
+            recentCommits: ['vinyl: initial commit'],
+            synthesisModel: 'google/gemini-helium', imageModel: 'google/gemini-nano-banana-3', cached: true, isShowcase: true
+          }
+        },
+        {
+          slug: 'antirez-dark-high-fantasy',
+          serial: '005',
+          universe: 'dark-high-fantasy',
+          characterName: 'Salvatore Sanfilippo',
+          epithet: 'The Sicilian Archon of Bare Metal',
+          characterClass: 'Level 99 C-Grimoire Sage',
+          signatureRelic: {
+            name: 'The C64 Chrono-Loom',
+            lore: 'Forged from c64-hw-simulator, this obsidian abacus resurrects ancient silicon ghosts by candlelight.',
+            repoRef: 'c64-hw-simulator'
+          },
+          stats: [
+            { label: 'Bare-Metal Sorcery', value: 98 },
+            { label: 'Obsidian Retro-Lore', value: 94 },
+            { label: 'Puritan Restraint', value: 4 }
+          ],
+          fatalFlaw: 'Will abruptly abandon grand empires to hand-carve a face-in-a-circle mirror in Swift.',
+          flavorQuote: 'Why summon a bloated golem when a single blade of C cuts cleaner?',
+          visualPrompt: 'Lush oil-painted dark high fantasy collectible card illustration of a Mediterranean archmage in a volcanic-ash cloak holding a glowing obsidian mechanical loom on a stormy basalt cliff.',
+          relicKind: 'loom',
+          provenance: {
+            github: 'antirez', x: 'antirez', xStatus: 'blocked', followers: 33055, publicRepos: 117, languages: ['C', 'Go', 'Swift'],
+            topRepos: [
+              { name: 'c64-hw-simulator', description: 'Commodore 64 hardware simulator', language: 'C', stars: 464 },
+              { name: 'macchinazero', description: 'Social news code used in macchinazero.com', language: 'Go', stars: 159 },
+              { name: 'cohere-asr.c', description: 'Cohere Transcribe 2 and Nano on OpenBLAS, CUDA, ROCm and Metal', language: 'C', stars: 113 }
+            ],
+            recentCommits: [
+              'ds4: Use terminal defaults and italics for readable thinking text',
+              'ds4: Give ds4-agent thinking a visible boundary on any terminal theme',
+              'ds4: Metal: run V4.1 SSD experts as soon as gate and up are ready',
+              'ds4: Metal: start V4.1 down projections on the resident router prefix'
+            ],
+            synthesisModel: 'google/gemini-helium', imageModel: 'google/gemini-nano-banana-3', cached: true, isShowcase: true
+          }
+        },
+        {
+          slug: 'sindresorhus-sci-fi-space-opera',
+          serial: '006',
+          universe: 'sci-fi-space-opera',
+          characterName: 'Sindre Sorhus',
+          epithet: 'Arch-Sorcerer of a Thousand Packages',
+          characterClass: 'Level 99 Open-Source Monarch',
+          signatureRelic: {
+            name: 'The Cssicorn Linting Staff',
+            lore: 'Forged in eslint-cssicorn to vaporize sloppy stylesheets across every quadrant of the known galaxy.',
+            repoRef: 'eslint-cssicorn'
+          },
+          stats: [
+            { label: 'Repo Fleet Size', value: 99 },
+            { label: 'Zero-Config Sorcery', value: 94 },
+            { label: 'Known Star Coordinates', value: 4 }
+          ],
+          fatalFlaw: 'Refuses to ship anything larger than a single-purpose micro-module, yet somehow commands 1,149 of them.',
+          flavorQuote: 'One small package for npm, one giant lint-free leap for all humankind.',
+          visualPrompt: 'Retro-futurist painted sci-fi space opera book cover illustration of a star-navigator open-sourcerer in ivory-and-brass regalia holding a glowing crystalline staff surrounded by hundreds of tiny gleaming orbital cargo pods.',
+          relicKind: 'staff',
+          provenance: {
+            github: 'sindresorhus', x: 'sindresorhus', xStatus: 'blocked', followers: 84874, publicRepos: 1149, languages: ['JavaScript'],
+            topRepos: [
+              { name: 'eslint-cssicorn', description: 'Powerful ESLint rules for CSS', language: 'JavaScript', stars: 84 },
+              { name: 'nz', description: 'Zero-config type tests for packages with hand-written declaration files', language: 'JavaScript', stars: 8 }
+            ],
+            recentCommits: [
+              'ts-extras: objectAssign: Fix Type instantiation is excessively deep',
+              'file-type: 22.4.0',
+              'camelcase: Fix capitalization after decomposed accents'
+            ],
+            synthesisModel: 'google/gemini-helium', imageModel: 'google/gemini-nano-banana-3', cached: true, isShowcase: true
+          }
+        }
+      ];
+
+      /* 2. EMPIRICAL AUDIT FINDINGS (12 VERIFIED WITH EXACT FILE:LINE) */
+      const AUDIT_FINDINGS = [
+        {
+          id: 'F01', severity: 'critical', category: 'Cost & Abuse Risk',
+          title: 'Non-atomic KV read-modify-write rate limiter allows parallel burst bypass & preview shares prod KV/R2',
+          cites: ['src/worker/rateLimit.ts:67-75', 'src/worker/rateLimit.ts:126-139', 'src/worker/index.ts:197-213', 'wrangler.jsonc:52-63'],
+          detail: 'checkGenerationLimit() reads hourCount/dayCount/globalCount before the 10-25s AI synthesis + image pipeline runs, then recordGenerationSuccess() writes hourCount + 1 from that stale snapshot after completion. Firing 10 concurrent POST /api/forge requests reads 0 on all 10, launches 10 paid Helium + Nano Banana 3 calls in parallel (~$0.383), and overwrites the KV key back to 1. Additionally, env.preview binds the exact same production KV namespace (fb807192...) and R2 bucket (sigil-portraits).',
+          fix: 'Move rate limiting and in-flight singleflight locks into a Cloudflare Durable Object atomic lease (reserve 1 slot before AI calls, refund on upstream error) and isolate preview KV/R2 bindings.'
+        },
+        {
+          id: 'F02', severity: 'critical', category: 'Latency & Reliability Cliff',
+          title: 'Serial blocking 10-25s forge with blind 3.2s fake progress timer and no AbortController',
+          cites: ['src/worker/index.ts:258-266', 'src/worker/synthesize.ts:156', 'src/worker/portrait.ts:69', 'src/client/App.tsx:16-21', 'src/client/App.tsx:125-134'],
+          detail: 'POST /api/forge serially awaits synthesizeCharacter() (25s timeout) and then generatePortrait() (45s timeout + Workers AI fallback) before returning any bytes. Meanwhile App.tsx advances FORGING_STEPS blindly every 3200ms, hitting the final line at 9.6s and freezing while the user stares at a static spinner. Reloading or double-triggering lacks AbortController and server-side in-flight coalescing.',
+          fix: 'Stream NDJSON stage telemetry from /api/forge (github_fetched -> x_resolved -> persona_ready -> portrait_ready), reveal text lore immediately while painting completes, and coalesce duplicate in-flight keys.'
+        },
+        {
+          id: 'F03', severity: 'high', category: 'Cache Integrity Bug',
+          title: 'cacheKey uses raw x input while slug uses auto-discovered effectiveX — causing double-spend & overwrites',
+          cites: ['src/worker/index.ts:154', 'src/worker/index.ts:242-255', 'src/worker/index.ts:268', 'src/worker/index.ts:319-320'],
+          detail: 'cacheKey is computed up front as forge:v1:${github}:${x}:${universe}:${contextHash}. When a user supplies only github, lines 244-255 auto-discover ghDossier.twitterUsername and set effectiveX, then persist the card under slug = buildDeterministicSlug(github, effectiveX, ...). A second visitor entering BOTH github and that same x misses cacheKey, pays for a fresh generation, and silently overwrites card:{slug} and R2 portraits/{slug}.',
+          fix: 'Write secondary canonical cacheKey aliases for both (github, "") and (github, effectiveX), and check card:{slug} before triggering paid synthesis.'
+        },
+        {
+          id: 'F04', severity: 'high', category: 'Prompt Injection & Cache Busting',
+          title: 'Unsanitized 1,200-char xContext & raw commit text interpolated into LLM prompt; whitespace busts cache',
+          cites: ['src/worker/synthesize.ts:58-96', 'src/worker/synthesize.ts:133', 'src/worker/portrait.ts:186', 'src/worker/index.ts:153'],
+          detail: 'User-pasted xContext (up to 1200 chars), GitHub bios, and commit messages are interpolated raw without structural delimiter fencing into buildSynthesisPrompt(), whose output visualPrompt (up to 900 chars) flows directly into Nano Banana 3. Changing a single trailing space or newline changes contextHash (index.ts:153), letting one user mint 10 fresh paid portraits of the exact same handle per hour.',
+          fix: 'Normalize whitespace/case before hashing xContext, serialize untrusted dossier fields inside fenced JSON data blocks with explicit anti-injection instructions, and add a pre-flight DNA/token preview.'
+        },
+        {
+          id: 'F05', severity: 'high', category: 'Mobile UX Cliff (Chrome Verified)',
+          title: '8 interactive controls fall below 44px minimum height and 390px inputs squeeze to 104px wide',
+          cites: ['src/client/styles/sigil.css:281-292', 'src/client/styles/sigil.css:437-448', 'src/client/styles/sigil.css:884-895', 'src/client/styles/sigil.css:939-960', 'src/client/styles/sigil.css:1293-1296'],
+          detail: 'Measured in headless Chrome at 390x844 and 1440x900: .forge-booster-toggle is 36px high, .forge-chip is 36px high, .card-x-notice-btn is 36px high, and all 5 .filter-pill buttons measure 40px high — violating DESIGN.md:37 (>=44px tap targets). At 390px, .forge-inputs stays a 2-column grid, squeezing #sigil-github to 104px wide (~11 mono chars) and #sigil-x to 121px wide.',
+          fix: 'Raise every interactive button/chip/filter to min-height: 44px and stack .forge-inputs to 1fr below 600px (demonstrated across all 6 tabs of this studio).'
+        },
+        {
+          id: 'F06', severity: 'high', category: 'Card Craft Gap (Chrome Verified)',
+          title: 'Card drifts from 5:7 proportion (0.474 on mobile) and truncates stat labels on 3 of 6 showcase cards',
+          cites: ['DESIGN.md:34', 'src/client/styles/sigil.css:508', 'src/client/styles/sigil.css:650-680', 'src/client/styles/sigil.css:1325-1327'],
+          detail: 'DESIGN.md:34 specifies a 5:7 (0.714) collectible card proportion. Headless Chrome measurements of built Sigil show 448x718px (0.624) on desktop 1440px and 358x755px (0.474 — taller than 1:2!) on 390px mobile. Inside the 3-column .sigil-card-stats grid, white-space: nowrap truncates 50% of showcase cards at 1440px: Mitchell Hashimoto ("Public Commit Noise" 107px in 103px), Guillermo Rauch ("Post-Quantum Paranoia" 123px in 103px), and Sindre Sorhus ("Known Star Coordinates" 124px in 103px).',
+          fix: 'Lock desktop card aspect-ratio to 5/7 with proportional flex art height, and allow 2-line stat labels or 16-char prompt caps so zero stat labels clip with ellipses.'
+        },
+        {
+          id: 'F07', severity: 'medium', category: 'OG Share Card Craft',
+          title: 'workers-og 1200x630 PNG uses generic sans-serif font, hard-slices labels at 18 chars, and has 0 tests',
+          cites: ['src/worker/ogImage.ts:43', 'src/worker/ogImage.ts:55-103', 'tests/sigil.test.ts:201-229'],
+          detail: 'renderOgCardPng() renders Satori HTML with font-family: sans-serif instead of Manaburn Instrument Serif + IBM Plex, hard-cuts stat labels at 18 characters (s.label.slice(0, 18)), and prints the full Fatal Flaw + Relic + Flavor Quote upfront — risking vertical clipping on verbose cards and spoiling the card punchline on X timelines before click-through.',
+          fix: 'Bundle Manaburn WOFF/TTF subsets for Satori, add a Spoiler-Free OG teaser option (Direction 5), and add a snapshot/dimension unit test for renderOgCardPng().'
+        },
+        {
+          id: 'F08', severity: 'medium', category: 'Client-Server Data Drop',
+          title: 'fetchGallery() silently discards data.recent community cards & SigilCard hides provenance commits/models',
+          cites: ['src/worker/index.ts:132', 'src/client/lib/api.ts:13-18', 'src/client/components/SigilCard.tsx:261-272', 'src/shared/types.ts:79-94'],
+          detail: 'The Worker diligently maintains gallery:recent in KV and returns { cards, recent } on /api/gallery, yet api.ts:16-17 reads only data.cards and drops data.recent on the floor. Likewise, CharacterCard.provenance carries recentCommits, followers, publicRepos, synthesisModel, and imageModel, but SigilCard renders only top 3 repo names and serial.',
+          fix: 'Merge recent cards into the Collector Binder Wall (Direction 5) and add a 3D front/back specimen flip revealing verbatim commits & model provenance (Direction 2).'
+        },
+        {
+          id: 'F09', severity: 'medium', category: 'Mobile Discovery & Quota Opacity',
+          title: 'Quick-try chips vanish on mobile (<=600px) and client ignores rateLimit headers/payload from /api/forge',
+          cites: ['src/client/styles/sigil.css:1321-1323', 'src/worker/index.ts:344-353', 'src/client/App.tsx:171-187'],
+          detail: 'At <=600px, .forge-quick-row is set to display: none, forcing thumb visitors (Nadia persona) to type full handles before feeling the press. Meanwhile, /api/forge returns rateLimit: { remainingHourly, limitHourly } and X-RateLimit-* headers, but App.tsx discards them — leaving users blind to remaining credits until they hit HTTP 429.',
+          fix: 'Keep compact 44px quick-press chips visible on mobile and surface an honest remaining-quota / cache-hit meter (Directions 4 & 5).'
+        },
+        {
+          id: 'F10', severity: 'medium', category: 'Showcase Matching & Export Edge Case',
+          title: 'findShowcaseCard() silently ignores mismatched X handles when showcase card has empty x',
+          cites: ['src/shared/showcase.ts:309-320', 'src/client/lib/exportPng.ts:73-94'],
+          detail: 'In findShowcaseCard(), line 316 checks if (g && xh) return cg === g && (cx === xh || !cx). Because Torvalds has no X handle (cx === ""), submitting github="torvalds" with x="some_other_handle" returns Torvalds showcase card and silently ignores the entered X handle, violating the intent doc requirement ("never silently ignore the X handle"). Also downloadCardPng() always renders dark #0E1115 frame with no fallback if cross-origin portrait loading stalls.',
+          fix: 'Require cx === xh strictly when both github and x are provided, and add deterministic SVG/Canvas export fallback.'
+        },
+        {
+          id: 'F11', severity: 'medium', category: 'Test & Intelligence Eval Gap',
+          title: '17 unit tests skip synthesizeCharacter(), renderOgCardPng(), handleForge() fresh flow, and LLM grounding evals',
+          cites: ['tests/sigil.test.ts:1-345', 'src/worker/synthesize.ts:49-220', 'src/worker/ogImage.ts:28-106'],
+          detail: 'While all 17 existing tests pass in 375ms, zero tests exercise synthesize.ts JSON extraction / stat clamping / prompt grounding, zero tests run renderOgCardPng(), and zero automated evals check whether gemini-helium hallucinates unseen repos or leaks prompt-injected instructions (required by studio ruling-06ha891pmlsnhpp9).',
+          fix: 'Add deterministic unit tests for synthesize.ts & ogImage.ts plus a lightweight eval fixture suite asserting 100% repoRef grounding and 0/10 prompt injection flips.'
+        },
+        {
+          id: 'F12', severity: 'low', category: 'HTTP Caching & UX State Polish',
+          title: 'R2 portrait/OG routes ignore If-None-Match (no 304) and gallery clicks overwrite typed form inputs',
+          cites: ['src/worker/index.ts:409-417', 'src/worker/index.ts:487-494', 'src/client/App.tsx:215-225'],
+          detail: 'handleOgImage() and handlePortrait() return ETag headers from R2 objects but never check request.headers.get("if-none-match") to short-circuit with 304 Not Modified. On the client, clicking any gallery card to inspect it overwrites whatever github/xHandle the user was typing in the form (App.tsx:219-222).',
+          fix: 'Check If-None-Match against obj.httpEtag for 304 responses, and decouple inspecting a gallery card from overwriting unsaved forge form inputs.'
+        }
+      ];
+
+      /* 3. DETERMINISTIC OFFLINE MOCK FORGE ENGINE */
+      const GITHUB_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
+      const X_RE = /^[a-zA-Z0-9_]{1,15}$/;
+
+      function sanitizeHandle(raw) {
+        if (!raw) return '';
+        let s = String(raw).trim();
+        s = s.replace(/^https?:\/\/(www\.)?(github\.com|x\.com|twitter\.com)\//i, '');
+        s = s.replace(/^@+/, '');
+        s = s.split(/[/?#]/)[0] || '';
+        return s.trim();
+      }
+
+      function fnv1a(str) {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 0x01000193);
+        }
+        return (h >>> 0);
+      }
+
+      function shortHashHex(str) {
+        if (!str) return '';
+        const h1 = fnv1a(str).toString(16).padStart(8, '0');
+        const h2 = fnv1a(str + ':sigil').toString(16).padStart(8, '0');
+        return (h1 + h2).slice(0, 8);
+      }
+
+      function serialFromSlug(slug) {
+        let hash = 0;
+        for (let i = 0; i < slug.length; i++) hash = (hash * 31 + slug.charCodeAt(i)) % 999;
+        return String((Math.abs(hash) % 990) + 10).padStart(3, '0');
+      }
+
+      function formatHandles(gh, x) {
+        const parts = [];
+        if (gh) parts.push('gh/' + gh);
+        if (x) parts.push('@' + x);
+        return parts.join(' · ') || 'unknown';
+      }
+
+      function esc(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      const ARCHETYPE_BANKS = {
+        'sci-fi-space-opera': {
+          classes: ['Orbital Systems Navigator', 'Star-Guild Cartographer', 'Void-Relay Architect', 'Astrolabe Chronicler'],
+          epithets: ['Warden of the Orbital Diff', 'Chartmaker of Silent Relays', 'Pilot of the Amber Nebula', 'Keeper of the Star-Guild Ledger'],
+          relics: ['The Telemetry Astrolabe', 'The Singularity Diff Lens', 'The Gilded Beacon Coil', 'The Zero-Gravity Chronometer'],
+          relicKinds: ['ledger', 'staff', 'prism'],
+          flaws: [
+            'Refuses warp clearance until every docking scroll passes strict zero-warning lint.',
+            'Will reroute an entire orbital convoy to shave 14 milliseconds off a cold-start handshake.'
+          ],
+          quotes: [
+            'Plot the trajectory twice, deploy to orbit once, and never trust an unverified beacon.',
+            'If it cannot survive vacuum and zero-dependency cold boot, leave it at the shipyard.'
+          ]
+        },
+        'dark-high-fantasy': {
+          classes: ['Bare-Metal Grimoire Sage', 'Obsidian Forge Archon', 'Iron-Oath Artificer', 'Candlelit Compiler Knight'],
+          epithets: ['Sovereign of the Deep Stack', 'Keeper of Ancient Binaries', 'Smith of the Copper Seal', 'Warden of the Midnight Commit'],
+          relics: ['The Brass Stompbox Sigil', 'The Obsidian Macro Loom', 'The Wax-Sealed Compiler Tome', 'The Copper Filament Censer'],
+          relicKinds: ['stompbox', 'loom', 'staff'],
+          flaws: [
+            'Will abandon an active siege to hand-tune a custom editor macro at 2:00 AM.',
+            'Insists every dependency spell be carved from raw stone rather than borrowed from a guild.'
+          ],
+          quotes: [
+            'Speak softly, carry a razor-sharp C blade, and let the commit log outlive the kingdom.',
+            'No bloated golem survives first contact with real iron and honest candlelight.'
+          ]
+        },
+        'silver-age-graphic-novel': {
+          classes: ['Cosmic Axiom Scholar', 'Halftone Refactor Hero', 'Silver-Age Debug Mystic', 'Prism Logic Sentinel'],
+          epithets: ['Architect of Bold Proofs', 'Champion of the Clean Repro', 'Herald of the Surreal Diff', 'Defender of Zero-Drift Specs'],
+          relics: ['The Ben-Day Prism Lens', 'The Ink-Brush Type Checker', 'The Axiom Refraction Shield', 'The Issue-Zero Proof Compass'],
+          relicKinds: ['prism', 'staff', 'ledger'],
+          flaws: [
+            'Will pause mid-air above a burning skyline to prove a subtle edge-case theorem first.',
+            'Cannot resist turning a one-line bug report into a four-issue philosophical saga.'
+          ],
+          quotes: [
+            'By the ink of the Silver Age — if it cannot be reproduced cleanly, it cannot stand!',
+            'Great abstractions carry great type signatures, and zero silent fallbacks.'
+          ]
+        },
+        'cyberpunk-noir': {
+          classes: ['Edge Syndicate Broker', 'Rain-Slicked Deck Runner', 'Sodium-Light Auditor', 'Zero-Cold-Start Fixer'],
+          epithets: ['Ghost of the Wire Protocol', 'Boss of the Midnight Deploy', 'Broker of the Analog Deck', 'Watcher of the Neon Proxy'],
+          relics: ['The Analog Groove Deck', 'The Sodium-Vapor Terminal', 'The Encrypted Signal Tape', 'The Rain-Proof Proxy Key'],
+          relicKinds: ['turntable', 'loom', 'ledger'],
+          flaws: [
+            'Rebuilds whole retro media players from scratch just to dodge one megabyte of client bloat.',
+            'Trusts nobody who ships without reading the raw network waterfall in the rain.'
+          ],
+          quotes: [
+            'The city sleeps in milliseconds; ship clean bytes or get lost in the static.',
+            'Every shadow in the skyline hides a leaky cache key waiting to be cracked.'
+          ]
+        }
+      };
+
+      const LANG_POOLS = [
+        ['Rust', 'TypeScript', 'C'], ['Go', 'Zig', 'Shell'], ['TypeScript', 'Python', 'SQL'],
+        ['C', 'Assembly', 'Lua'], ['Swift', 'Rust', 'GLSL'], ['OCaml', 'Lean', 'TypeScript']
+      ];
+
+      function forgeDeterministicCard(ghRaw, xRaw, universeId, xContextRaw, dnaOverrides = null) {
+        const gh = sanitizeHandle(ghRaw).toLowerCase();
+        const x = sanitizeHandle(xRaw).toLowerCase();
+        const ctxNorm = (xContextRaw || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
+        const uni = UNIVERSE_MAP[universeId] ? universeId : 'dark-high-fantasy';
+
+        if (!ctxNorm && !dnaOverrides) {
+          const hit = SHOWCASE_CARDS.find(c => {
+            if (c.universe !== uni) return false;
+            const cg = (c.provenance.github || '').toLowerCase();
+            const cx = (c.provenance.x || '').toLowerCase();
+            if (gh && x) return cg === gh && cx === x;
+            if (gh) return cg === gh;
+            if (x) return cx === x;
+            return false;
+          });
+          if (hit) return { card: hit, cacheHit: true };
+        }
+
+        const baseHandle = gh || x || 'wanderer';
+        const dnaSig = dnaOverrides ? `:${dnaOverrides.mood}-${dnaOverrides.relic}-${dnaOverrides.light}-${dnaOverrides.palette}` : '';
+        const ctxHash = (ctxNorm || dnaSig) ? shortHashHex(ctxNorm + dnaSig) : '';
+        const slugBase = gh && x && gh !== x ? `${gh}-${x}` : baseHandle;
+        const slug = `${slugBase.replace(/[^a-z0-9_-]/g, '').slice(0, 36) || 'wanderer'}-${uni}${ctxHash ? '-' + ctxHash.slice(0, 6) : ''}`;
+        const seed = fnv1a(slug + ':' + ctxNorm);
+        const bank = ARCHETYPE_BANKS[uni];
+        const langs = LANG_POOLS[seed % LANG_POOLS.length];
+        const prettyName = baseHandle.split(/[-_]+/).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ').slice(0, 28) || 'The Wanderer';
+
+        const ctxWords = ctxNorm.split(/[^a-zA-Z0-9_-]+/).filter(w => w.length >= 5);
+        const boostedWord = ctxWords.length ? ctxWords[seed % ctxWords.length] : '';
+        const synthRepo = boostedWord
+          ? `${baseHandle.slice(0, 10)}-${boostedWord.toLowerCase().slice(0, 14)}`
+          : `${baseHandle.slice(0, 12)}-${['core', 'press', 'forge', 'kit', 'bench', 'vault'][seed % 6]}`;
+
+        const stat1 = 84 + (seed % 16);
+        const stat2 = 72 + ((seed >> 4) % 24);
+        const stat3 = 3 + ((seed >> 8) % 16);
+        const relicName = bank.relics[seed % bank.relics.length];
+        const relicKind = bank.relicKinds[(seed >> 3) % bank.relicKinds.length];
+        const spec = UNIVERSE_MAP[uni];
+
+        const visualPrompt = dnaOverrides
+          ? buildDnaPrompt(prettyName, uni, relicName, synthRepo, dnaOverrides).fullPrompt
+          : `${spec.artDirection}. Vertical 3:4 stylized character portrait of ${prettyName} (${bank.classes[seed % bank.classes.length]}) wielding ${relicName} inspired by ${synthRepo}, framed in the upper two-thirds, zero text or borders.`;
+
+        const card = {
+          slug, serial: serialFromSlug(slug), universe: uni, characterName: prettyName,
+          epithet: bank.epithets[(seed >> 2) % bank.epithets.length],
+          characterClass: `Level ${70 + (seed % 30)} ${bank.classes[seed % bank.classes.length]}`,
+          signatureRelic: {
+            name: relicName,
+            lore: boostedWord
+              ? `Tempered from ${synthRepo} and @${x || baseHandle}'s "${boostedWord}" transmission, turning raw signal into craft.`
+              : `Forged in ${langs[0]} inside ${synthRepo}, turning stubborn edge cases into collectible lore.`,
+            repoRef: synthRepo
+          },
+          stats: [
+            { label: `${langs[0]} Velocity`, value: stat1 },
+            { label: `${spec.shortLabel.split(' ')[0]} Craft`, value: stat2 },
+            { label: 'Meeting Patience', value: stat3 }
+          ],
+          fatalFlaw: bank.flaws[(seed >> 5) % bank.flaws.length],
+          flavorQuote: bank.quotes[(seed >> 6) % bank.quotes.length],
+          visualPrompt, relicKind, dna: dnaOverrides ? { ...dnaOverrides } : null, isSessionForged: true,
+          provenance: {
+            github: gh || undefined, x: x || undefined,
+            xStatus: x ? (ctxNorm ? 'boosted' : 'blocked') : (ctxNorm ? 'boosted' : 'none'),
+            followers: gh ? 420 + (seed % 9400) : 0, publicRepos: gh ? 12 + (seed % 88) : 0,
+            languages: gh ? langs : ['Signal'],
+            topRepos: gh ? [
+              { name: synthRepo, description: `Deterministic ${langs[0]} specimen engine`, language: langs[0], stars: 48 + (seed % 1400) },
+              { name: `${baseHandle.slice(0, 8)}-cli`, description: `Fast ${langs[1]} press utility`, language: langs[1], stars: 19 + (seed % 320) }
+            ] : [],
+            recentCommits: gh ? [
+              `${synthRepo}: feat: wire deterministic depth-map plate renderer`,
+              `${synthRepo}: fix: guard zero-overflow layout at 390px viewport`,
+              `${baseHandle.slice(0, 8)}-cli: chore: trim cold-start latency under 40ms`
+            ] : [],
+            synthesisModel: 'offline-deterministic-mock (mirrors google/gemini-helium)',
+            imageModel: 'procedural-svg-plate (offline $0.00)',
+            cached: false, isShowcase: false
+          }
+        };
+        return { card, cacheHit: false };
+      }
+
+      /* 4. PROCEDURAL LAYERED SVG ILLUSTRATION ENGINE (ZERO EXTERNAL ASSETS) */
+      function renderPortraitSvg(card, opts = {}) {
+        const uid = opts.uid || ('p' + fnv1a(card.slug + (opts.suffix || '') + (card.universe || '')).toString(36));
+        const uni = opts.universeOverride || card.universe;
+        const dna = opts.dna || card.dna || { mood: 62, relic: 74, light: 48, palette: 55 };
+        const halftoneOpacity = opts.halftoneOpacity != null ? opts.halftoneOpacity : (uni === 'silver-age-graphic-novel' ? 0.42 : 0.14);
+        const seed = fnv1a(card.slug + uni);
+
+        const palettes = {
+          'sci-fi-space-opera': { bg1: '#0B1726', bg2: '#1C3554', glow: '#F09B4B', rim: '#78C8FF', cloak: '#16283D', accent: '#F4B860', paper: '#F2E7D0' },
+          'dark-high-fantasy': { bg1: '#140E12', bg2: '#2B191B', glow: '#E85B3A', rim: '#F0A858', cloak: '#1C1519', accent: '#E85B3A', paper: '#EFE4CE' },
+          'silver-age-graphic-novel': { bg1: '#1B3A73', bg2: '#C83A1B', glow: '#F4C64E', rim: '#FFF2CC', cloak: '#152036', accent: '#F26B4E', paper: '#F7EED6' },
+          'cyberpunk-noir': { bg1: '#0B101C', bg2: '#1A243B', glow: '#66A6FF', rim: '#F29D4B', cloak: '#101624', accent: '#7EA2FF', paper: '#E8E4D8' }
+        };
+        const pal = { ...palettes[uni] || palettes['dark-high-fantasy'] };
+
+        if (dna.palette > 72) { pal.glow = '#FF7348'; pal.rim = '#FFD07A'; }
+        else if (dna.palette < 28) { pal.glow = '#6AA8FF'; pal.rim = '#B8E0FF'; }
+
+        const lightX = 20 + Math.round((dna.light / 100) * 60);
+        const moodScale = 0.75 + (dna.mood / 100) * 0.55;
+        const relicScale = 0.72 + (dna.relic / 100) * 0.48;
+        const relicKind = card.relicKind || ['stompbox', 'ledger', 'prism', 'turntable', 'loom', 'staff'][seed % 6];
+
+        let relicSvg = '';
+        if (relicKind === 'stompbox') {
+          relicSvg = `
+            <g transform="translate(212 222) scale(${relicScale.toFixed(2)})">
+              <rect x="-34" y="-44" width="68" height="88" rx="8" fill="#2A2018" stroke="${pal.rim}" stroke-width="2.2"/>
+              <rect x="-28" y="-38" width="56" height="76" rx="4" fill="#3D2B1B" stroke="${pal.glow}" stroke-width="1"/>
+              <circle cx="-14" cy="-20" r="8" fill="#18120E" stroke="${pal.rim}" stroke-width="1.6"/>
+              <circle cx="14" cy="-20" r="8" fill="#18120E" stroke="${pal.rim}" stroke-width="1.6"/>
+              <line x1="-14" y1="-20" x2="-10" y2="-26" stroke="${pal.glow}" stroke-width="2"/>
+              <line x1="14" y1="-20" x2="20" y2="-23" stroke="${pal.glow}" stroke-width="2"/>
+              <circle cx="0" cy="-2" r="4" fill="${pal.glow}"/>
+              <circle cx="0" cy="20" r="11" fill="#C79658" stroke="#18120E" stroke-width="2"/>
+              <path d="M-40 -10 C-56 -30,-52 24,-34 12 M40 -14 C58 -26,52 26,34 10" fill="none" stroke="${pal.glow}" stroke-width="1.6" opacity="0.85"/>
+            </g>`;
+        } else if (relicKind === 'ledger') {
+          relicSvg = `
+            <g transform="translate(215 218) scale(${relicScale.toFixed(2)})">
+              <polygon points="0,-54 44,-22 32,46 -32,46 -44,-22" fill="${pal.glow}" opacity="0.16"/>
+              <path d="M-36 -28 L0 -42 L36 -28 L36 32 L0 46 L-36 32 Z" fill="#15263A" stroke="${pal.rim}" stroke-width="2"/>
+              <line x1="0" y1="-42" x2="0" y2="46" stroke="${pal.glow}" stroke-width="1.6"/>
+              <path d="M-24 -12 H-6 M-24 2 H-6 M-24 16 H-10 M8 -12 H24 M8 2 H24 M8 16 H20" stroke="${pal.rim}" stroke-width="1.8" stroke-linecap="round"/>
+              <circle cx="0" cy="-42" r="5" fill="${pal.glow}"/>
+            </g>`;
+        } else if (relicKind === 'prism') {
+          relicSvg = `
+            <g transform="translate(212 216) scale(${relicScale.toFixed(2)})">
+              <polygon points="0,-58 48,18 0,48 -48,18" fill="${pal.glow}" opacity="0.22" stroke="${pal.rim}" stroke-width="2.2"/>
+              <polygon points="0,-58 48,18 0,4" fill="${pal.rim}" opacity="0.34"/>
+              <polygon points="0,-58 -48,18 0,4" fill="${pal.glow}" opacity="0.45"/>
+              <polygon points="0,4 48,18 0,48 -48,18" fill="#13223D" opacity="0.65" stroke="${pal.rim}" stroke-width="1.4"/>
+              <circle cx="0" cy="4" r="7" fill="#FFF7DE"/>
+              <path d="M-66 -12 L0 4 L66 -20 M-58 34 L0 4 L58 32" stroke="${pal.rim}" stroke-width="1.3" stroke-dasharray="4 4" opacity="0.8"/>
+            </g>`;
+        } else if (relicKind === 'turntable') {
+          relicSvg = `
+            <g transform="translate(212 222) scale(${relicScale.toFixed(2)})">
+              <rect x="-46" y="-32" width="92" height="64" rx="8" fill="#131926" stroke="${pal.rim}" stroke-width="2"/>
+              <circle cx="-10" cy="0" r="24" fill="#0B0F17" stroke="${pal.glow}" stroke-width="1.8"/>
+              <circle cx="-10" cy="0" r="16" fill="none" stroke="${pal.rim}" stroke-width="0.9" stroke-dasharray="6 3"/>
+              <circle cx="-10" cy="0" r="7" fill="${pal.rim}"/>
+              <circle cx="-10" cy="0" r="2.2" fill="#0B0F17"/>
+              <path d="M32 -20 L28 12 L10 18" fill="none" stroke="${pal.glow}" stroke-width="2.4" stroke-linecap="round"/>
+              <rect x="24" y="-24" width="12" height="8" rx="2" fill="${pal.glow}"/>
+            </g>`;
+        } else if (relicKind === 'loom') {
+          relicSvg = `
+            <g transform="translate(212 220) scale(${relicScale.toFixed(2)})">
+              <rect x="-40" y="-42" width="80" height="84" rx="6" fill="#181316" stroke="${pal.rim}" stroke-width="2.2"/>
+              <line x1="-26" y1="-34" x2="-26" y2="34" stroke="${pal.glow}" stroke-width="1.4"/>
+              <line x1="-8" y1="-34" x2="-8" y2="34" stroke="${pal.glow}" stroke-width="1.4"/>
+              <line x1="10" y1="-34" x2="10" y2="34" stroke="${pal.glow}" stroke-width="1.4"/>
+              <line x1="26" y1="-34" x2="26" y2="34" stroke="${pal.glow}" stroke-width="1.4"/>
+              <circle cx="-26" cy="-14" r="5" fill="${pal.rim}"/>
+              <circle cx="-8" cy="6" r="5" fill="${pal.glow}"/>
+              <circle cx="10" cy="-20" r="5" fill="${pal.rim}"/>
+              <circle cx="26" cy="14" r="5" fill="${pal.glow}"/>
+              <line x1="-38" y1="0" x2="38" y2="0" stroke="${pal.rim}" stroke-width="2.2"/>
+            </g>`;
+        } else {
+          relicSvg = `
+            <g transform="translate(218 210) scale(${relicScale.toFixed(2)})">
+              <line x1="-18" y1="68" x2="18" y2="-48" stroke="${pal.rim}" stroke-width="4.5" stroke-linecap="round"/>
+              <circle cx="22" cy="-58" r="18" fill="${pal.glow}" opacity="0.28" stroke="${pal.rim}" stroke-width="2"/>
+              <polygon points="22,-74 34,-58 22,-42 10,-58" fill="${pal.glow}" stroke="#FFF7E4" stroke-width="1.5"/>
+              <circle cx="-18" cy="-42" r="5" fill="${pal.rim}" opacity="0.8"/>
+              <circle cx="48" cy="-34" r="4" fill="${pal.glow}" opacity="0.85"/>
+              <circle cx="44" cy="-76" r="3" fill="#FFF7E4" opacity="0.9"/>
+            </g>`;
+        }
+
+        let bgWorld = '';
+        if (uni === 'sci-fi-space-opera') {
+          bgWorld = `
+            <circle cx="235" cy="95" r="76" fill="url(#${uid}-orb)" opacity="0.85"/>
+            <ellipse cx="150" cy="135" rx="168" ry="44" fill="none" stroke="${pal.rim}" stroke-width="1.2" opacity="0.48" transform="rotate(-18 150 135)"/>
+            <ellipse cx="150" cy="135" rx="134" ry="30" fill="none" stroke="${pal.glow}" stroke-width="1.1" stroke-dasharray="5 5" opacity="0.62" transform="rotate(-18 150 135)"/>
+            <circle cx="52" cy="56" r="2.2" fill="#FFF8E8"/><circle cx="88" cy="34" r="1.5" fill="#FFF8E8"/><circle cx="268" cy="48" r="2" fill="#FFF8E8"/>
+            <circle cx="38" cy="148" r="1.6" fill="${pal.rim}"/><circle cx="262" cy="186" r="2.2" fill="${pal.glow}"/>
+          `;
+        } else if (uni === 'dark-high-fantasy') {
+          bgWorld = `
+            <path d="M36 390 L36 128 Q150 16 264 128 L264 390 Z" fill="none" stroke="${pal.rim}" stroke-width="1.6" opacity="0.34"/>
+            <path d="M54 390 L54 136 Q150 40 246 136 L246 390 Z" fill="none" stroke="${pal.glow}" stroke-width="1" stroke-dasharray="4 6" opacity="0.45"/>
+            <circle cx="150" cy="128" r="${Math.round(58 * moodScale)}" fill="url(#${uid}-orb)" opacity="0.72"/>
+            <polygon points="150,48 164,74 150,100 136,74" fill="none" stroke="${pal.rim}" stroke-width="1.3" opacity="0.6"/>
+          `;
+        } else if (uni === 'silver-age-graphic-novel') {
+          let rays = '';
+          for (let i = 0; i < 12; i++) {
+            const a1 = (i * 30) * Math.PI / 180;
+            const a2 = (i * 30 + 13) * Math.PI / 180;
+            const x1 = 150 + Math.cos(a1) * 280, y1 = 148 + Math.sin(a1) * 280;
+            const x2 = 150 + Math.cos(a2) * 280, y2 = 148 + Math.sin(a2) * 280;
+            rays += `<polygon points="150,148 ${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}" fill="${pal.glow}" opacity="0.22"/>`;
+          }
+          bgWorld = `${rays}<circle cx="150" cy="148" r="78" fill="${pal.paper}" opacity="0.16" stroke="${pal.paper}" stroke-width="2.4"/>`;
+        } else {
+          bgWorld = `
+            <g opacity="0.45" fill="#070A12" stroke="${pal.glow}" stroke-width="1">
+              <rect x="14" y="132" width="44" height="260"/><rect x="64" y="96" width="38" height="296"/>
+              <rect x="202" y="110" width="42" height="282"/><rect x="250" y="146" width="38" height="246"/>
+            </g>
+            <g stroke="${pal.glow}" stroke-width="1.1" opacity="0.38">
+              <line x1="34" y1="20" x2="18" y2="112"/><line x1="94" y1="12" x2="74" y2="124"/>
+              <line x1="176" y1="8" x2="154" y2="118"/><line x1="252" y1="24" x2="232" y2="136"/>
+              <line x1="280" y1="62" x2="262" y2="168"/>
+            </g>
+            <rect x="24" y="160" width="24" height="4" fill="${pal.rim}" opacity="0.75"/>
+            <rect x="212" y="142" width="20" height="4" fill="${pal.glow}" opacity="0.8"/>
+          `;
+        }
+
+        const collarPath = uni === 'cyberpunk-noir'
+          ? 'M52 385 L72 228 L106 192 L124 226 L150 210 L176 226 L194 192 L228 228 L248 385 Z'
+          : uni === 'sci-fi-space-opera'
+            ? 'M44 385 C52 264,78 214,150 208 C222 214,248 264,256 385 Z'
+            : 'M40 385 L68 232 Q150 186 232 232 L260 385 Z';
+
+        const crownOrHood = uni === 'dark-high-fantasy'
+          ? `<path d="M96 196 C92 126,112 88,150 82 C188 88,208 126,204 196 Q150 218 96 196 Z" fill="${pal.cloak}" stroke="${pal.rim}" stroke-width="2"/>`
+          : uni === 'sci-fi-space-opera'
+            ? `<circle cx="150" cy="144" r="56" fill="none" stroke="${pal.rim}" stroke-width="2.2" opacity="0.85"/><path d="M112 136 Q150 118 188 136 L184 156 Q150 166 116 156 Z" fill="${pal.glow}" opacity="0.65"/>`
+            : uni === 'silver-age-graphic-novel'
+              ? `<polygon points="104,132 150,116 196,132 184,154 150,146 116,154" fill="${pal.accent}" stroke="#0D1016" stroke-width="2"/>`
+              : `<path d="M104 128 L196 128 L186 106 L114 106 Z" fill="#0B0E14" stroke="${pal.glow}" stroke-width="1.6"/>`;
+
+        return `
+          <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustrated ${esc(uni)} portrait plate for ${esc(card.characterName)}">
+            <defs>
+              <linearGradient id="${uid}-bg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="${pal.bg1}"/>
+                <stop offset="100%" stop-color="${pal.bg2}"/>
+              </linearGradient>
+              <radialGradient id="${uid}-orb" cx="${lightX}%" cy="32%" r="62%">
+                <stop offset="0%" stop-color="${pal.glow}" stop-opacity="0.92"/>
+                <stop offset="55%" stop-color="${pal.rim}" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="${pal.bg1}" stop-opacity="0"/>
+              </radialGradient>
+              <pattern id="${uid}-dots" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+                <circle cx="3" cy="3" r="${(1.1 + halftoneOpacity * 1.5).toFixed(2)}" fill="${pal.paper}" opacity="${(halftoneOpacity * 0.55).toFixed(2)}"/>
+              </pattern>
+            </defs>
+            <rect width="300" height="400" fill="url(#${uid}-bg)"/>
+            <rect width="300" height="400" fill="url(#${uid}-orb)" opacity="${Math.min(0.95, 0.45 + dna.mood / 180).toFixed(2)}"/>
+            <g class="depth-bg">
+              ${bgWorld}
+              <rect width="300" height="400" fill="url(#${uid}-dots)"/>
+            </g>
+            <g class="depth-mid">
+              <circle cx="150" cy="146" r="${Math.round(74 * moodScale)}" fill="none" stroke="${pal.rim}" stroke-width="1.2" opacity="0.4"/>
+              <path d="${collarPath}" fill="${pal.cloak}" stroke="${pal.rim}" stroke-width="2.2"/>
+              <path d="M116 218 L150 264 L184 218" fill="none" stroke="${pal.glow}" stroke-width="2" opacity="0.8"/>
+              ${crownOrHood}
+              <ellipse cx="150" cy="146" rx="33" ry="42" fill="#1A1D24" stroke="${pal.rim}" stroke-width="2"/>
+              <path d="M126 140 Q150 132 174 140" fill="none" stroke="${pal.glow}" stroke-width="2.4" stroke-linecap="round"/>
+              <circle cx="138" cy="144" r="3" fill="${pal.rim}"/>
+              <circle cx="162" cy="144" r="3" fill="${pal.rim}"/>
+              <path d="M119 180 C134 196,166 196,181 180" fill="none" stroke="${pal.glow}" stroke-width="1.6" opacity="0.72"/>
+            </g>
+            <g class="depth-fg">
+              ${relicSvg}
+              <g opacity="0.72">
+                <circle cx="62" cy="242" r="2.5" fill="${pal.glow}"/>
+                <circle cx="80" cy="196" r="1.8" fill="${pal.rim}"/>
+                <circle cx="246" cy="156" r="2.2" fill="${pal.rim}"/>
+                <path d="M24 310 L58 296 M246 292 L276 280" stroke="${pal.rim}" stroke-width="1.2" opacity="0.5"/>
+              </g>
+            </g>
+          </svg>
+        `;
+      }
+
+      /* 5. SHARED STUDIO STATE */
+      const state = {
+        activeTab: 'd1',
+        binder: [...SHOWCASE_CARDS],
+        d1Card: SHOWCASE_CARDS[0],
+        d1Universe: SHOWCASE_CARDS[0].universe,
+        d1Forging: false,
+        d2Slug: SHOWCASE_CARDS[0].slug,
+        d2Flipped: false,
+        d3Slug: SHOWCASE_CARDS[2].slug,
+        d3Genre: 'silver-age-graphic-novel',
+        d3Stock: 'newsprint',
+        d3Halftone: 55,
+        d4Slug: SHOWCASE_CARDS[0].slug,
+        d4Uni: SHOWCASE_CARDS[0].universe,
+        dna: { mood: 62, relic: 74, light: 48, palette: 55 },
+        d5Filter: 'all',
+        d5Slug: SHOWCASE_CARDS[0].slug,
+        d5OgMode: 'spoiler-free',
+        simHourlyUsed: 0,
+        simGlobalUsed: 0,
+        simSpend: 0,
+        auditFilter: 'all',
+        particleBoost: 0
+      };
+
+      function getCardBySlug(slug) { return state.binder.find(c => c.slug === slug) || state.binder[0]; }
+
+      function addCardToBinder(card) {
+        const idx = state.binder.findIndex(c => c.slug === card.slug);
+        if (idx >= 0) state.binder[idx] = card;
+        else state.binder.unshift(card);
+        renderD2Selector();
+        renderD3CharSwitch();
+        renderD4Selectors();
+        renderD5Binder();
+      }
+
+      /* 6. THEME, MOTION & MANABURN FLOW PARTICLE ENGINE */
+      const htmlEl = document.documentElement;
+      const themeBtn = document.getElementById('theme-toggle');
+      const themeLabel = document.getElementById('theme-label');
+      const sunIcon = document.getElementById('theme-icon-sun');
+      const moonIcon = document.getElementById('theme-icon-moon');
+      const motionBtn = document.getElementById('motion-toggle');
+      const motionLabel = document.getElementById('motion-label');
+
+      function applyTheme(mode) {
+        htmlEl.setAttribute('data-theme', mode);
+        const isDark = mode === 'dark';
+        themeLabel.textContent = isDark ? 'Dark' : 'Light';
+        sunIcon.style.display = isDark ? 'none' : 'block';
+        moonIcon.style.display = isDark ? 'block' : 'none';
+      }
+
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      applyTheme(prefersDark ? 'dark' : 'light');
+      themeBtn.addEventListener('click', () => applyTheme(htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
+
+      const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let reducedMotion = prefersReduced;
+      function applyMotion(reduced) {
+        reducedMotion = reduced;
+        htmlEl.setAttribute('data-motion', reduced ? 'reduced' : 'full');
+        motionBtn.setAttribute('aria-pressed', String(reduced));
+        motionLabel.textContent = reduced ? 'Motion: Reduced' : 'Motion: Full';
+      }
+      applyMotion(prefersReduced);
+      motionBtn.addEventListener('click', () => applyMotion(!reducedMotion));
+
+      const pCanvas = document.getElementById('particle-field');
+      const pCtx = pCanvas.getContext('2d');
+      let pWidth = 0, pHeight = 0;
+      const grains = Array.from({ length: 46 }, (_, i) => ({
+        x: ((i * 97) % 1000) / 1000, y: ((i * 53) % 1000) / 1000,
+        vx: 0.00018 + (i % 7) * 0.00005, vy: ((i % 5) - 2) * 0.00006,
+        r: 1.1 + (i % 3) * 0.65, warm: i % 3 === 0
+      }));
+
+      function resizeParticles() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        pWidth = window.innerWidth;
+        pHeight = window.innerHeight;
+        pCanvas.width = Math.round(pWidth * dpr);
+        pCanvas.height = Math.round(pHeight * dpr);
+        pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resizeParticles();
+      window.addEventListener('resize', resizeParticles);
+
+      function tickParticles() {
+        pCtx.clearRect(0, 0, pWidth, pHeight);
+        if (!reducedMotion) {
+          const isDark = htmlEl.getAttribute('data-theme') === 'dark';
+          const boost = 1 + state.particleBoost * 5.5;
+          state.particleBoost = Math.max(0, state.particleBoost - 0.018);
+          for (const g of grains) {
+            g.x += g.vx * boost;
+            g.y += g.vy * boost + Math.sin(g.x * 6) * 0.00008;
+            if (g.x > 1.04) g.x = -0.04;
+            if (g.y < -0.04) g.y = 1.04;
+            if (g.y > 1.04) g.y = -0.04;
+            pCtx.beginPath();
+            pCtx.arc(g.x * pWidth, g.y * pHeight, g.r * (1 + state.particleBoost * 0.4), 0, Math.PI * 2);
+            pCtx.fillStyle = g.warm
+              ? (isDark ? 'rgba(232, 91, 58, 0.34)' : 'rgba(180, 62, 28, 0.24)')
+              : (isDark ? 'rgba(217, 155, 88, 0.22)' : 'rgba(90, 85, 74, 0.16)');
+            pCtx.fill();
+          }
+        }
+        requestAnimationFrame(tickParticles);
+      }
+      requestAnimationFrame(tickParticles);
+
+      /* 7. TAB NAVIGATION */
+      const tabButtons = [...document.querySelectorAll('.tab-btn')];
+      const panels = [...document.querySelectorAll('.panel')];
+
+      function activateTab(tabId) {
+        state.activeTab = tabId;
+        tabButtons.forEach(btn => {
+          const active = btn.dataset.tab === tabId;
+          btn.setAttribute('aria-selected', String(active));
+          btn.tabIndex = active ? 0 : -1;
+        });
+        panels.forEach(p => p.classList.toggle('active', p.id === 'panel-' + tabId));
+      }
+
+      tabButtons.forEach((btn, idx) => {
+        btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+        btn.addEventListener('keydown', e => {
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            const next = tabButtons[(idx + 1) % tabButtons.length];
+            activateTab(next.dataset.tab);
+            next.focus();
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            const prev = tabButtons[(idx - 1 + tabButtons.length) % tabButtons.length];
+            activateTab(prev.dataset.tab);
+            prev.focus();
+          }
+        });
+      });
+
+      /* 8. DIRECTION 1: FOUNDRY FORGE */
+      const d1UnisEl = document.getElementById('d1-universes');
+      const d1PresetsEl = document.getElementById('d1-presets');
+      const d1StepsEl = document.getElementById('d1-steps');
+      const d1CardEl = document.getElementById('d1-card');
+      const d1PlateEl = document.getElementById('d1-plate');
+      const d1VeilEl = document.getElementById('d1-veil');
+      const d1VeilTitle = document.getElementById('d1-veil-title');
+      const d1VeilStep = document.getElementById('d1-veil-step');
+      const d1TraceTotal = document.getElementById('d1-trace-total');
+      const d1ErrorEl = document.getElementById('d1-error');
+      const d1GithubInput = document.getElementById('d1-github');
+      const d1XInput = document.getElementById('d1-x');
+      const d1XctxInput = document.getElementById('d1-xctx');
+      const d1HudTilt = document.getElementById('d1-hud-tilt');
+
+      function renderD1Universes() {
+        d1UnisEl.innerHTML = UNIVERSES.map(u => `
+          <button type="button" class="uni-btn ${u.id === state.d1Universe ? 'is-active' : ''}" role="radio" aria-checked="${u.id === state.d1Universe}" data-d1-uni="${u.id}">
+            <span class="uni-name">${esc(u.label)}</span>
+            <span class="uni-sub">${esc(u.tagline)}</span>
+          </button>
+        `).join('');
+        d1UnisEl.querySelectorAll('[data-d1-uni]').forEach(btn => {
+          btn.addEventListener('click', () => { state.d1Universe = btn.dataset.d1Uni; renderD1Universes(); });
+        });
+      }
+
+      function renderD1Presets() {
+        d1PresetsEl.innerHTML = SHOWCASE_CARDS.map(c => `
+          <button type="button" class="chip-btn ${state.d1Card.slug === c.slug ? 'is-active' : ''}" data-preset="${c.slug}">
+            ${esc(c.provenance.github)}
+          </button>
+        `).join('');
+        d1PresetsEl.querySelectorAll('[data-preset]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const c = SHOWCASE_CARDS.find(x => x.slug === btn.dataset.preset);
+            if (!c) return;
+            d1GithubInput.value = c.provenance.github || '';
+            d1XInput.value = c.provenance.x || '';
+            d1XctxInput.value = '';
+            state.d1Universe = c.universe;
+            renderD1Universes();
+            runD1Forge(c.provenance.github || '', c.provenance.x || '', c.universe, '');
+          });
+        });
+      }
+
+      const TELEMETRY_STAGE_DEFS = [
+        { key: 'gh', label: '1. GitHub API + Atom Commits' },
+        { key: 'x', label: '2. X Signal Honesty Probe' },
+        { key: 'llm', label: '3. Persona Trait Synthesis (Helium Spec)' },
+        { key: 'art', label: '4. Depth-Map Foil Plate Render' },
+        { key: 'stamp', label: '5. 65ms Balatro Hitstop Stamp' }
+      ];
+
+      function renderTelemetrySteps(stageStates) {
+        d1StepsEl.innerHTML = TELEMETRY_STAGE_DEFS.map((st, idx) => {
+          const info = stageStates[idx] || { status: 'idle', detail: 'waiting', ms: '—' };
+          return `
+            <div class="t-step ${info.status}">
+              <span class="t-step-left"><span class="t-dot" aria-hidden="true"></span><span>${esc(st.label)}: <strong>${esc(info.detail)}</strong></span></span>
+              <span class="t-step-ms">${esc(info.ms)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderD1Card(card) {
+        const uni = UNIVERSE_MAP[card.universe] || UNIVERSES[1];
+        d1CardEl.style.setProperty('--plate-accent', uni.plateAccent);
+        d1PlateEl.innerHTML = `
+          <div class="foil-art-box">
+            ${renderPortraitSvg(card, { uid: 'd1-' + fnv1a(card.slug).toString(36) })}
+            <div class="foil-sheen" aria-hidden="true"></div>
+            <div class="foil-top-bar">
+              <div class="foil-top-meta">
+                <span class="foil-uni">${esc(uni.label)}</span>
+                <span class="foil-handles">${esc(formatHandles(card.provenance.github, card.provenance.x))}</span>
+              </div>
+              <span class="foil-serial">#${esc(card.serial)}</span>
+            </div>
+            <div class="foil-bottom-scrim" aria-hidden="true"></div>
+            <div class="foil-identity">
+              <span class="foil-class">${esc(card.characterClass)}</span>
+              <h2 class="foil-name">${esc(card.characterName)}</h2>
+              <p class="foil-epithet">${esc(card.epithet)}</p>
+            </div>
+          </div>
+          <div class="foil-body">
+            <div class="foil-stats">
+              ${card.stats.map(s => `
+                <div class="f-stat">
+                  <div class="f-stat-top">
+                    <span class="f-stat-label">${esc(s.label)}</span>
+                    <span class="f-stat-val">${String(s.value).padStart(2, '0')}</span>
+                  </div>
+                  <div class="f-stat-track"><div class="f-stat-fill" style="width:${s.value}%"></div></div>
+                </div>
+              `).join('')}
+            </div>
+            <div class="foil-relic">
+              <span class="foil-subhead">Relic · ${esc(card.signatureRelic.name)}</span>
+              <p class="foil-relic-text">${esc(card.signatureRelic.lore)}</p>
+            </div>
+            <div>
+              <span class="foil-subhead">Fatal Flaw</span>
+              <p class="foil-flaw-text">${esc(card.fatalFlaw)}</p>
+            </div>
+            <blockquote class="foil-quote">“${esc(card.flavorQuote)}”</blockquote>
+            <div class="foil-foot">
+              <span>sigil.mistystep.io</span>
+              <span>${esc(card.provenance.languages.slice(0, 3).join(' · ') || 'Offline Press')}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      function triggerHitstopStamp() {
+        if (reducedMotion) return;
+        d1CardEl.classList.remove('is-revealed', 'is-hitstop');
+        void d1CardEl.offsetWidth;
+        d1CardEl.classList.add('is-hitstop');
+        state.particleBoost = 1;
+        setTimeout(() => {
+          d1CardEl.classList.remove('is-hitstop');
+          d1CardEl.classList.add('is-revealed');
+        }, 65);
+      }
+
+      async function runD1Forge(ghRaw, xRaw, universeId, xCtxRaw) {
+        if (state.d1Forging) return;
+        d1ErrorEl.style.display = 'none';
+        const gh = sanitizeHandle(ghRaw).toLowerCase();
+        const x = sanitizeHandle(xRaw).toLowerCase();
+
+        if (!gh && !x) { d1ErrorEl.textContent = 'Enter a GitHub username, an X handle, or both to forge a card.'; d1ErrorEl.style.display = 'block'; return; }
+        if (gh && !GITHUB_RE.test(gh)) { d1ErrorEl.textContent = 'GitHub usernames use letters, numbers, or single hyphens (up to 39 characters).'; d1ErrorEl.style.display = 'block'; return; }
+        if (x && !X_RE.test(x)) { d1ErrorEl.textContent = 'X handles use letters, numbers, or underscores (up to 15 characters).'; d1ErrorEl.style.display = 'block'; return; }
+
+        state.d1Forging = true;
+        state.particleBoost = 1;
+        const submitBtn = document.getElementById('d1-submit');
+        submitBtn.disabled = true;
+
+        const { card, cacheHit } = forgeDeterministicCard(gh, x, universeId, xCtxRaw);
+        const stepDelay = reducedMotion ? 10 : (cacheHit ? 110 : 210);
+        const stages = TELEMETRY_STAGE_DEFS.map(() => ({ status: 'idle', detail: 'queued', ms: '—' }));
+
+        d1VeilEl.classList.add('is-open');
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const t0 = performance.now();
+
+        stages[0] = { status: 'running', detail: gh ? `reading gh/${gh}…` : 'skipped (X-only)', ms: '…' };
+        d1VeilTitle.textContent = 'Extracting Signals…';
+        d1VeilStep.textContent = stages[0].detail;
+        renderTelemetrySteps(stages);
+        await wait(stepDelay);
+        stages[0] = { status: 'done', detail: gh ? `${card.provenance.topRepos.length} repos · ${card.provenance.languages.slice(0, 2).join('/') || 'Code'}` : 'X-only mode', ms: `${Math.round(performance.now() - t0)}ms` };
+
+        stages[1] = { status: 'running', detail: x ? `probing @${x}…` : 'no X handle', ms: '…' };
+        d1VeilStep.textContent = stages[1].detail;
+        renderTelemetrySteps(stages);
+        await wait(stepDelay);
+        stages[1] = { status: 'done', detail: `status=${card.provenance.xStatus}`, ms: `${Math.round(performance.now() - t0)}ms` };
+
+        stages[2] = { status: 'running', detail: cacheHit ? 'KV showcase hit ($0.00)' : 'synthesizing relic & stats…', ms: '…' };
+        d1VeilTitle.textContent = 'Setting the Plate…';
+        d1VeilStep.textContent = stages[2].detail;
+        renderTelemetrySteps(stages);
+        await wait(stepDelay);
+        stages[2] = { status: 'done', detail: `${card.signatureRelic.name}`, ms: `${Math.round(performance.now() - t0)}ms` };
+
+        stages[3] = { status: 'running', detail: 'layering depth parallax & foil…', ms: '…' };
+        d1VeilStep.textContent = stages[3].detail;
+        renderTelemetrySteps(stages);
+        await wait(stepDelay);
+        stages[3] = { status: 'done', detail: '4 depth layers · 5:7 locked', ms: `${Math.round(performance.now() - t0)}ms` };
+
+        state.d1Card = card;
+        renderD1Card(card);
+        d1VeilEl.classList.remove('is-open');
+        triggerHitstopStamp();
+        stages[4] = { status: 'done', detail: reducedMotion ? 'instant reveal (reduced motion)' : '65ms hitstop + foil lock', ms: `${Math.round(performance.now() - t0) + (reducedMotion ? 0 : 65)}ms` };
+        renderTelemetrySteps(stages);
+        d1TraceTotal.textContent = `${cacheHit ? 'Cache Hit · $0.0000' : 'Offline Mock · ~$0.0383 live'} · ${stages[4].ms}`;
+
+        if (!cacheHit) {
+          addCardToBinder(card);
+          state.simHourlyUsed = Math.min(10, state.simHourlyUsed + 1);
+          state.simGlobalUsed = Math.min(300, state.simGlobalUsed + 1);
+          state.simSpend += 0.0383;
+          renderD5Quota();
+        }
+        renderD1Presets();
+        submitBtn.disabled = false;
+        state.d1Forging = false;
+      }
+
+      document.getElementById('d1-form').addEventListener('submit', e => {
+        e.preventDefault();
+        runD1Forge(d1GithubInput.value, d1XInput.value, state.d1Universe, d1XctxInput.value);
+      });
+      document.getElementById('d1-hitstop-replay').addEventListener('click', triggerHitstopStamp);
+
+      const d1BoosterBtn = document.getElementById('d1-booster-toggle');
+      const d1BoosterBox = document.getElementById('d1-booster-box');
+      d1BoosterBtn.addEventListener('click', () => {
+        const open = d1BoosterBox.style.display !== 'none';
+        d1BoosterBox.style.display = open ? 'none' : 'block';
+        d1BoosterBtn.setAttribute('aria-expanded', String(!open));
+      });
+
+      function setCardTilt(rx, ry, px, py, tilting) {
+        d1CardEl.classList.toggle('is-tilting', tilting);
+        d1CardEl.style.setProperty('--rx', `${rx.toFixed(2)}deg`);
+        d1CardEl.style.setProperty('--ry', `${ry.toFixed(2)}deg`);
+        d1CardEl.style.setProperty('--px', px.toFixed(3));
+        d1CardEl.style.setProperty('--py', py.toFixed(3));
+        d1CardEl.style.setProperty('--gx', `${Math.round((px + 0.5) * 100)}%`);
+        d1CardEl.style.setProperty('--gy', `${Math.round((py + 0.5) * 100)}%`);
+        d1HudTilt.textContent = `Tilt: ${rx.toFixed(1)}° / ${ry.toFixed(1)}°`;
+      }
+
+      d1CardEl.addEventListener('pointermove', e => {
+        if (reducedMotion || state.d1Forging) return;
+        const rect = d1CardEl.getBoundingClientRect();
+        const nx = Math.max(-0.5, Math.min(0.5, (e.clientX - rect.left) / rect.width - 0.5));
+        const ny = Math.max(-0.5, Math.min(0.5, (e.clientY - rect.top) / rect.height - 0.5));
+        setCardTilt(-ny * 13, nx * 13, nx, ny, true);
+      });
+      d1CardEl.addEventListener('pointerleave', () => setCardTilt(0, 0, 0, 0, false));
+      document.querySelectorAll('[data-tilt-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [rx, ry] = btn.dataset.tiltPreset.split(',').map(Number);
+          setCardTilt(rx, ry, ry / 13, -rx / 13, rx !== 0 || ry !== 0);
+        });
+      });
+
+      /* 9. DIRECTION 2: GRIMOIRE SPECIMEN CARD */
+      const d2SelectorEl = document.getElementById('d2-selector');
+      const d2FlipCard = document.getElementById('d2-flip-card');
+      const d2FlipBtn = document.getElementById('d2-flip-btn');
+      const d2FlipLabel = document.getElementById('d2-flip-label');
+      const d2FrontEl = document.getElementById('d2-front');
+      const d2BackEl = document.getElementById('d2-back');
+      const d2RadarEl = document.getElementById('d2-radar');
+      const d2AxisReadout = document.getElementById('d2-axis-readout');
+      const d2LineageEl = document.getElementById('d2-lineage');
+      const d2RadarScore = document.getElementById('d2-radar-score');
+
+      function setD2Flip(flipped) {
+        state.d2Flipped = flipped;
+        d2FlipCard.classList.toggle('is-flipped', flipped);
+        d2FlipCard.setAttribute('aria-pressed', String(flipped));
+        d2FlipLabel.textContent = flipped ? 'Flip to Front Specimen Plate' : 'Flip to Provenance Back';
+      }
+
+      d2FlipBtn.addEventListener('click', () => setD2Flip(!state.d2Flipped));
+      d2FlipCard.addEventListener('click', () => setD2Flip(!state.d2Flipped));
+      d2FlipCard.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setD2Flip(!state.d2Flipped); }
+      });
+
+      function renderD2Selector() {
+        d2SelectorEl.innerHTML = state.binder.map(c => `
+          <button type="button" class="chip-btn ${c.slug === state.d2Slug ? 'is-active' : ''}" data-d2-slug="${esc(c.slug)}">
+            #${esc(c.serial)} ${esc(c.characterName.split(' ')[0])}
+          </button>
+        `).join('');
+        d2SelectorEl.querySelectorAll('[data-d2-slug]').forEach(btn => {
+          btn.addEventListener('click', () => { state.d2Slug = btn.dataset.d2Slug; renderD2Selector(); renderD2Specimen(); });
+        });
+      }
+
+      function renderD2Specimen() {
+        const card = getCardBySlug(state.d2Slug);
+        const uni = UNIVERSE_MAP[card.universe] || UNIVERSES[1];
+        const p = card.provenance;
+
+        d2FrontEl.innerHTML = `
+          <div class="folio-inner">
+            <div class="folio-top">
+              <span>SPECIMEN FOLIO #${esc(card.serial)}</span>
+              <span>${esc(uni.shortLabel.toUpperCase())}</span>
+            </div>
+            <div class="folio-portrait-frame">
+              ${renderPortraitSvg(card, { uid: 'd2-' + fnv1a(card.slug).toString(36) })}
+            </div>
+            <div>
+              <div style="font-family:var(--mono);font-size:0.72rem;color:var(--copper);">${esc(card.characterClass)}</div>
+              <h2 style="margin:2px 0 0;font-family:var(--display);font-weight:400;font-size:1.85rem;line-height:1;">${esc(card.characterName)}</h2>
+              <p style="margin:2px 0 0;font-family:var(--display);font-style:italic;font-size:1.08rem;color:var(--muted);">${esc(card.epithet)}</p>
+            </div>
+            <div style="padding:9px 11px;border-radius:8px;border:1px solid color-mix(in srgb, var(--copper) 35%, transparent);background:var(--surface);">
+              <div style="font-family:var(--mono);font-size:0.7rem;font-weight:600;color:var(--copper);">SIGNATURE RELIC · ${esc(card.signatureRelic.name)}</div>
+              <p style="margin:3px 0 0;font-size:0.8rem;line-height:1.38;">${esc(card.signatureRelic.lore)}</p>
+            </div>
+            <blockquote style="margin:0;font-family:var(--display);font-style:italic;font-size:1.05rem;line-height:1.25;">“${esc(card.flavorQuote)}”</blockquote>
+            <div style="margin-top:auto;display:flex;justify-content:space-between;font-family:var(--mono);font-size:0.7rem;color:var(--muted);padding-top:6px;border-top:1px solid var(--line);">
+              <span>${esc(formatHandles(p.github, p.x))}</span>
+              <span>Click plate to inspect provenance</span>
+            </div>
+          </div>
+        `;
+
+        const commitsHtml = (p.recentCommits && p.recentCommits.length)
+          ? p.recentCommits.slice(0, 4).map(c => `<li>${esc(c)}</li>`).join('')
+          : '<li>No public GitHub commits on record (X-only forge).</li>';
+
+        const reposHtml = (p.topRepos && p.topRepos.length)
+          ? p.topRepos.slice(0, 3).map(r => `<span class="lineage-badge">${esc(r.name)} · ${esc(r.language)} (${r.stars.toLocaleString()})</span>`).join('')
+          : '<span class="lineage-badge">No public repos attached</span>';
+
+        d2BackEl.innerHTML = `
+          <div class="folio-inner">
+            <div class="folio-top">
+              <span>ARCHIVAL PROVENANCE · #${esc(card.serial)}</span>
+              <span>BACK PLATE</span>
+            </div>
+            <div>
+              <div class="section-label" style="margin-bottom:6px;">Top Repositories Grounding Relic</div>
+              <div class="lineage-row">${reposHtml}</div>
+            </div>
+            <div>
+              <div class="section-label" style="margin-bottom:6px;">Verbatim Recent GitHub Commits</div>
+              <ul class="folio-commit-list">${commitsHtml}</ul>
+            </div>
+            <div>
+              <div class="section-label" style="margin-bottom:4px;">Model &amp; Signal Receipts</div>
+              <div style="font-family:var(--mono);font-size:0.72rem;line-height:1.45;color:var(--muted);">
+                <div>Synthesis: <strong style="color:var(--ink);">${esc(p.synthesisModel)}</strong></div>
+                <div>Artwork: <strong style="color:var(--ink);">${esc(p.imageModel)}</strong></div>
+                <div>X Signal: <strong style="color:var(--ink);">${esc(p.xStatus)}</strong> · Slug: ${esc(card.slug)}</div>
+              </div>
+            </div>
+            <div>
+              <div class="section-label" style="margin-bottom:4px;">Stored Visual Prompt</div>
+              <div class="folio-prompt-box">${esc(card.visualPrompt)}</div>
+            </div>
+            <div style="margin-top:auto;font-family:var(--mono);font-size:0.7rem;color:var(--copper);text-align:right;">
+              Click plate to return to front
+            </div>
+          </div>
+        `;
+
+        const reachScore = p.followers ? Math.min(99, Math.round(Math.log10(p.followers + 10) * 18)) : 28;
+        const fleetScore = p.publicRepos ? Math.min(99, Math.round(Math.log10(p.publicRepos + 2) * 33)) : 24;
+        const pulseScore = Math.min(99, 25 + (p.recentCommits?.length || 0) * 18);
+
+        const axes = [
+          { label: card.stats[0].label, short: card.stats[0].label.slice(0, 14), val: card.stats[0].value, src: 'Flavor Stat 1' },
+          { label: card.stats[1].label, short: card.stats[1].label.slice(0, 14), val: card.stats[1].value, src: 'Flavor Stat 2' },
+          { label: card.stats[2].label, short: card.stats[2].label.slice(0, 14), val: card.stats[2].value, src: 'Contrast Stat 3' },
+          { label: 'Public Reach', short: 'Reach', val: reachScore, src: `${(p.followers || 0).toLocaleString()} GitHub followers` },
+          { label: 'Repo Fleet', short: 'Repo Fleet', val: fleetScore, src: `${p.publicRepos || 0} public repositories` },
+          { label: 'Commit Pulse', short: 'Commit Pulse', val: pulseScore, src: `${p.recentCommits?.length || 0} verbatim commits cached` }
+        ];
+
+        const composite = Math.round(axes.reduce((a, b) => a + b.val, 0) / axes.length);
+        d2RadarScore.textContent = `Composite Index: ${composite}/99`;
+
+        const cx = 170, cy = 152, maxR = 104;
+        const ringPolys = [25, 50, 75, 100].map(pct => {
+          const pts = axes.map((_, i) => {
+            const a = (-90 + i * 60) * Math.PI / 180;
+            const r = (pct / 100) * maxR;
+            return `${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`;
+          }).join(' ');
+          return `<polygon points="${pts}" fill="none" stroke="var(--line)" stroke-width="1"/>`;
+        }).join('');
+
+        const spokes = axes.map((ax, i) => {
+          const a = (-90 + i * 60) * Math.PI / 180;
+          const x2 = cx + Math.cos(a) * maxR, y2 = cy + Math.sin(a) * maxR;
+          const lx = cx + Math.cos(a) * (maxR + 24), ly = cy + Math.sin(a) * (maxR + 18);
+          return `
+            <line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>
+            <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="var(--muted)" font-family="var(--mono)" font-size="9.5">${esc(ax.short)}</text>
+          `;
+        }).join('');
+
+        const dataPts = axes.map((ax, i) => {
+          const a = (-90 + i * 60) * Math.PI / 180;
+          const r = (ax.val / 100) * maxR;
+          return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, ax };
+        });
+
+        const polyStr = dataPts.map(pt => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
+        const dots = dataPts.map((pt, idx) => `
+          <circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="5.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" style="cursor:pointer" data-axis-idx="${idx}"/>
+        `).join('');
+
+        d2RadarEl.innerHTML = `${ringPolys}${spokes}<polygon points="${polyStr}" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2.2"/>${dots}`;
+
+        const showAxis = idx => {
+          const ax = axes[idx] || axes[0];
+          d2AxisReadout.innerHTML = `<strong>${esc(ax.label)}: ${ax.val}/99</strong> — Derived from ${esc(ax.src)}. Click any copper vertex to inspect axis provenance.`;
+        };
+        showAxis(0);
+        d2RadarEl.querySelectorAll('[data-axis-idx]').forEach(dot => {
+          dot.addEventListener('click', () => showAxis(Number(dot.dataset.axisIdx)));
+        });
+
+        const badges = [
+          `Primary: ${p.languages[0] || 'Polyglot'}`,
+          `Repos: ${p.publicRepos ?? 0}`,
+          `Followers: ${(p.followers ?? 0).toLocaleString()}`,
+          `X Signal: ${p.xStatus}`,
+          `Edition #${card.serial}`,
+          p.isShowcase ? 'Pre-Seeded Showcase' : 'Session Minted'
+        ];
+        d2LineageEl.innerHTML = badges.map(b => `<span class="lineage-badge">${esc(b)}</span>`).join('');
+      }
+
+      /* 10. DIRECTION 3: COMIC ISSUE COVER */
+      const d3CoverEl = document.getElementById('d3-cover');
+      const d3GenreEl = document.getElementById('d3-genre-switch');
+      const d3CharEl = document.getElementById('d3-char-switch');
+      const d3HalftoneInput = document.getElementById('d3-halftone');
+      const d3HalftoneVal = document.getElementById('d3-halftone-val');
+      const d3ArtDirEl = document.getElementById('d3-art-dir');
+
+      const COMIC_MASTHEADS = {
+        'sci-fi-space-opera': { imprint: 'ASTRA GUILD SCIENCE FANTASY', price: '25¢', tag: 'ORBITAL DOUBLE ISSUE!' },
+        'dark-high-fantasy': { imprint: 'OBSIDIAN GRIMOIRE CHRONICLES', price: '15¢', tag: 'CURSED RELIC SPECIAL!' },
+        'silver-age-graphic-novel': { imprint: 'MISTY STEP SILVER-AGE PRESS', price: '12¢', tag: 'ALL-NEW AXIOM THRILLER!' },
+        'cyberpunk-noir': { imprint: 'MIDNIGHT EDGE SYNDICATE NOIR', price: '35¢', tag: 'RAIN-SLICKED PROTOCOL!' }
+      };
+
+      function renderD3GenreSwitch() {
+        d3GenreEl.innerHTML = UNIVERSES.map(u => `
+          <button type="button" class="chip-btn ${u.id === state.d3Genre ? 'is-active' : ''}" role="radio" aria-checked="${u.id === state.d3Genre}" data-d3-genre="${u.id}">
+            ${esc(u.comicLabel)} · ${esc(u.shortLabel)}
+          </button>
+        `).join('');
+        d3GenreEl.querySelectorAll('[data-d3-genre]').forEach(btn => {
+          btn.addEventListener('click', () => { state.d3Genre = btn.dataset.d3Genre; renderD3GenreSwitch(); renderD3Cover(); });
+        });
+      }
+
+      function renderD3CharSwitch() {
+        d3CharEl.innerHTML = state.binder.map(c => `
+          <button type="button" class="chip-btn ${c.slug === state.d3Slug ? 'is-active' : ''}" data-d3-slug="${esc(c.slug)}">
+            ${esc(c.characterName.split(' ')[0])}
+          </button>
+        `).join('');
+        d3CharEl.querySelectorAll('[data-d3-slug]').forEach(btn => {
+          btn.addEventListener('click', () => { state.d3Slug = btn.dataset.d3Slug; renderD3CharSwitch(); renderD3Cover(); });
+        });
+      }
+
+      function renderD3Cover() {
+        const card = getCardBySlug(state.d3Slug);
+        const uni = UNIVERSE_MAP[state.d3Genre] || UNIVERSES[2];
+        const mh = COMIC_MASTHEADS[state.d3Genre];
+        d3CoverEl.dataset.variant = state.d3Stock;
+        d3CoverEl.style.setProperty('--c-primary', uni.comicPalette.primary);
+        d3CoverEl.style.setProperty('--c-secondary', uni.comicPalette.secondary);
+        d3CoverEl.style.setProperty('--c-gold', uni.comicPalette.gold);
+        d3CoverEl.style.setProperty('--c-paper', uni.comicPalette.paper);
+        d3ArtDirEl.textContent = uni.artDirection;
+
+        const bars = [2, 1, 3, 1, 2, 1, 1, 3, 2, 1, 2].map(w => `<span style="width:${w * 2}px"></span>`).join('');
+        d3CoverEl.innerHTML = `
+          <div class="comic-masthead">
+            <div class="comic-corner-box">
+              <span class="comic-issue">SIGIL</span>
+              <span class="comic-price">${esc(mh.price)}</span>
+              <span class="comic-issue">#${esc(card.serial)}</span>
+            </div>
+            <div class="comic-title-block">
+              <span class="comic-imprint">${esc(mh.imprint)}</span>
+              <h2 class="comic-banner">${esc(card.characterName)}</h2>
+              <span class="comic-subbanner">${esc(card.epithet)} · ${esc(uni.shortLabel)}</span>
+            </div>
+          </div>
+          <div class="comic-art-frame">
+            ${renderPortraitSvg(card, { uid: 'd3-' + fnv1a(card.slug + state.d3Genre + state.d3Halftone).toString(36), universeOverride: state.d3Genre, halftoneOpacity: state.d3Halftone / 100 })}
+            <div class="comic-burst">${esc(mh.tag)}<br/>FEATURING: ${esc(card.signatureRelic.name.toUpperCase())}</div>
+            <div class="comic-caption-strip">“${esc(card.flavorQuote)}”</div>
+          </div>
+          <div class="comic-footer-box">
+            <div>
+              <strong>${esc(card.characterClass)}</strong><br/>
+              <span style="opacity:0.8;">FLAW: ${esc(card.fatalFlaw.slice(0, 74))}${card.fatalFlaw.length > 74 ? '…' : ''}</span>
+            </div>
+            <div class="comic-barcode" aria-hidden="true">${bars}</div>
+          </div>
+        `;
+      }
+
+      document.querySelectorAll('[data-stock]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.d3Stock = btn.dataset.stock;
+          document.querySelectorAll('[data-stock]').forEach(b => {
+            const act = b.dataset.stock === state.d3Stock;
+            b.classList.toggle('is-active', act);
+            b.setAttribute('aria-pressed', String(act));
+          });
+          renderD3Cover();
+        });
+      });
+
+      d3HalftoneInput.addEventListener('input', () => {
+        state.d3Halftone = Number(d3HalftoneInput.value);
+        d3HalftoneVal.textContent = `${state.d3Halftone}%`;
+        renderD3Cover();
+      });
+
+      /* 11. DIRECTION 4: TRAIT DNA MIXER */
+      const d4CharsEl = document.getElementById('d4-chars');
+      const d4UnisEl = document.getElementById('d4-unis');
+      const d4TokensEl = document.getElementById('d4-tokens');
+      const d4PromptRawEl = document.getElementById('d4-prompt-raw');
+      const d4PreviewEl = document.getElementById('d4-preview');
+      const d4TokenMetaEl = document.getElementById('d4-token-meta');
+      const d4CostPillEl = document.getElementById('d4-cost-pill');
+      const d4CacheKeyEl = document.getElementById('d4-cache-key');
+      const moodSlider = document.getElementById('dna-mood');
+      const relicSlider = document.getElementById('dna-relic');
+      const lightSlider = document.getElementById('dna-light');
+      const paletteSlider = document.getElementById('dna-palette');
+
+      function buildDnaPrompt(charName, uniId, relicName, repoRef, dna) {
+        const spec = UNIVERSE_MAP[uniId] || UNIVERSES[1];
+        const moodToken = dna.mood < 34 ? 'quiet archival restraint, measured posture'
+          : dna.mood < 70 ? 'dramatic chiaroscuro mythic tension'
+          : 'operatic cataclysmic drama, sweeping dynamic silhouettes';
+        const relicToken = dna.relic < 34 ? `subtle ${relicName} tucked at belt (ref: ${repoRef})`
+          : dna.relic < 70 ? `heroic ${relicName} held in foreground (ref: ${repoRef})`
+          : `radiant centerpiece ${relicName} emitting arcane sparks (ref: ${repoRef})`;
+        const lightToken = dna.light < 34 ? 'soft north-window engraving light'
+          : dna.light < 70 ? 'warm candlelight and burnished rim highlight'
+          : 'high-contrast split rim lighting, glowing filament glare';
+        const palToken = dna.palette < 34 ? 'cool slate, cobalt ink, pale silver paper accents'
+          : dna.palette < 70 ? 'archival parchment, burnished copper, vermilion wax seal'
+          : 'molten vermilion surge, deep obsidian shadows, amber gold';
+
+        const tokens = [
+          { tag: 'STYLE', cls: 'tag-style', text: spec.label },
+          { tag: 'MOOD', cls: 'tag-mood', text: moodToken },
+          { tag: 'RELIC', cls: 'tag-relic', text: relicToken },
+          { tag: 'LIGHT', cls: 'tag-light', text: lightToken },
+          { tag: 'PALETTE', cls: 'tag-mood', text: palToken },
+          { tag: 'GUARD', cls: 'tag-guard', text: 'stylized illustration, 3:4 upper-two-thirds, zero text/borders' }
+        ];
+        const fullPrompt = `${spec.artDirection}. Stylized vertical 3:4 portrait of ${charName}, ${moodToken}, featuring ${relicToken}. Lighting: ${lightToken}. Palette: ${palToken}. Upper two-thirds framing, strictly zero text, zero letters, zero watermarks, zero card borders.`;
+        return { tokens, fullPrompt };
+      }
+
+      function renderD4Selectors() {
+        d4CharsEl.innerHTML = state.binder.slice(0, 8).map(c => `
+          <button type="button" class="chip-btn ${c.slug === state.d4Slug ? 'is-active' : ''}" data-d4-slug="${esc(c.slug)}">
+            ${esc(c.characterName.split(' ')[0])}
+          </button>
+        `).join('');
+        d4CharsEl.querySelectorAll('[data-d4-slug]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.d4Slug = btn.dataset.d4Slug;
+            state.d4Uni = getCardBySlug(state.d4Slug).universe;
+            renderD4Selectors();
+            renderD4Mixer();
+          });
+        });
+
+        d4UnisEl.innerHTML = UNIVERSES.map(u => `
+          <button type="button" class="chip-btn ${u.id === state.d4Uni ? 'is-active' : ''}" data-d4-uni="${u.id}">
+            ${esc(u.shortLabel)}
+          </button>
+        `).join('');
+        d4UnisEl.querySelectorAll('[data-d4-uni]').forEach(btn => {
+          btn.addEventListener('click', () => { state.d4Uni = btn.dataset.d4Uni; renderD4Selectors(); renderD4Mixer(); });
+        });
+      }
+
+      function renderD4Mixer() {
+        const card = getCardBySlug(state.d4Slug);
+        const dna = state.dna;
+        document.getElementById('dna-mood-val').textContent = `${dna.mood} · ${dna.mood < 34 ? 'Quiet Archival' : dna.mood < 70 ? 'Chiaroscuro Mythic' : 'Operatic Cataclysm'}`;
+        document.getElementById('dna-relic-val').textContent = `${dna.relic} · ${dna.relic < 34 ? 'Subtle Prop' : dna.relic < 70 ? 'Heroic Focus' : 'Radiant Centerpiece'}`;
+        document.getElementById('dna-light-val').textContent = `${dna.light} · ${dna.light < 34 ? 'North Engraving' : dna.light < 70 ? 'Candle & Rim' : 'High-Contrast Split'}`;
+        document.getElementById('dna-palette-val').textContent = `${dna.palette} · ${dna.palette < 34 ? 'Cool Slate Cobalt' : dna.palette < 70 ? 'Copper & Vermilion' : 'Molten Amber Surge'}`;
+
+        const built = buildDnaPrompt(card.characterName, state.d4Uni, card.signatureRelic.name, card.signatureRelic.repoRef || card.slug, dna);
+        d4TokensEl.innerHTML = built.tokens.map(t => `<span class="token-pill"><span class="token-tag ${t.cls}">${t.tag}</span><span>${esc(t.text)}</span></span>`).join('');
+        d4PromptRawEl.textContent = built.fullPrompt;
+        const estTokens = Math.round(built.fullPrompt.split(/\s+/).length * 1.32);
+        d4TokenMetaEl.textContent = `${built.fullPrompt.length} / 900 chars · ~${estTokens} tokens`;
+
+        const isDefaultDna = dna.mood === 62 && dna.relic === 74 && dna.light === 48 && dna.palette === 55 && state.d4Uni === card.universe && card.provenance.isShowcase;
+        const hash = isDefaultDna ? 'showcase' : shortHashHex(`${card.slug}:${state.d4Uni}:${dna.mood}:${dna.relic}:${dna.light}:${dna.palette}`);
+        d4CacheKeyEl.textContent = `KV key: forge:v1:${card.provenance.github || ''}:${card.provenance.x || ''}:${state.d4Uni}:${hash}`;
+
+        if (isDefaultDna) {
+          d4CostPillEl.textContent = 'Cache Hit · $0.0000';
+          d4CostPillEl.className = 'meta-pill good';
+        } else {
+          d4CostPillEl.textContent = 'Fresh Mint · ~$0.0383 (1/10 hr credit)';
+          d4CostPillEl.className = 'meta-pill accent';
+        }
+
+        d4PreviewEl.innerHTML = renderPortraitSvg(card, { uid: 'd4-' + fnv1a(card.slug + state.d4Uni + hash).toString(36), universeOverride: state.d4Uni, dna });
+      }
+
+      [[moodSlider, 'mood'], [relicSlider, 'relic'], [lightSlider, 'light'], [paletteSlider, 'palette']].forEach(([el, key]) => {
+        el.addEventListener('input', () => { state.dna[key] = Number(el.value); renderD4Mixer(); });
+      });
+
+      document.getElementById('d4-reset-btn').addEventListener('click', () => {
+        state.dna = { mood: 62, relic: 74, light: 48, palette: 55 };
+        moodSlider.value = 62; relicSlider.value = 74; lightSlider.value = 48; paletteSlider.value = 55;
+        renderD4Mixer();
+      });
+
+      document.getElementById('d4-mint-btn').addEventListener('click', () => {
+        const base = getCardBySlug(state.d4Slug);
+        const { card } = forgeDeterministicCard(base.provenance.github || base.characterName, base.provenance.x || '', state.d4Uni, '', state.dna);
+        card.characterName = base.characterName;
+        card.signatureRelic = { ...base.signatureRelic };
+        card.relicKind = base.relicKind;
+        addCardToBinder(card);
+        state.d5Slug = card.slug;
+        state.simHourlyUsed = Math.min(10, state.simHourlyUsed + 1);
+        state.simGlobalUsed = Math.min(300, state.simGlobalUsed + 1);
+        state.simSpend += 0.0383;
+        renderD5Quota();
+        renderD5Og();
+        activateTab('d5');
+      });
+
+      /* 12. DIRECTION 5: COLLECTOR GALLERY & SHARE SLIP */
+      const d5FiltersEl = document.getElementById('d5-filters');
+      const d5BinderEl = document.getElementById('d5-binder');
+      const d5OgEl = document.getElementById('d5-og-preview');
+      const d5CountPill = document.getElementById('d5-count-pill');
+      const d5ShareUrl = document.getElementById('d5-share-url');
+      const d5CopyLabel = document.getElementById('d5-copy-label');
+
+      function renderD5Filters() {
+        const filters = [{ id: 'all', label: 'All' }, ...UNIVERSES.map(u => ({ id: u.id, label: u.shortLabel }))];
+        d5FiltersEl.innerHTML = filters.map(f => `
+          <button type="button" class="chip-btn ${state.d5Filter === f.id ? 'is-active' : ''}" aria-pressed="${state.d5Filter === f.id}" data-d5-filter="${f.id}">
+            ${esc(f.label)}
+          </button>
+        `).join('');
+        d5FiltersEl.querySelectorAll('[data-d5-filter]').forEach(btn => {
+          btn.addEventListener('click', () => { state.d5Filter = btn.dataset.d5Filter; renderD5Filters(); renderD5Binder(); });
+        });
+      }
+
+      function renderD5Binder() {
+        const visible = state.d5Filter === 'all' ? state.binder : state.binder.filter(c => c.universe === state.d5Filter);
+        d5CountPill.textContent = `${state.binder.length} Cards in Binder (${visible.length} shown)`;
+
+        d5BinderEl.innerHTML = visible.map(c => {
+          const uni = UNIVERSE_MAP[c.universe] || UNIVERSES[1];
+          const sel = c.slug === state.d5Slug;
+          return `
+            <button type="button" class="binder-slot ${sel ? 'is-selected' : ''}" data-binder-slug="${esc(c.slug)}" aria-pressed="${sel}">
+              <div class="binder-media">
+                ${renderPortraitSvg(c, { uid: 'b5-' + fnv1a(c.slug).toString(36) })}
+                <span class="binder-serial">#${esc(c.serial)}</span>
+                ${c.isSessionForged ? '<span class="binder-tag-new">SESSION MINT</span>' : ''}
+              </div>
+              <div class="binder-info">
+                <div class="binder-uni">
+                  <span>${esc(uni.shortLabel)}</span>
+                  <span style="color:var(--muted);">${esc(formatHandles(c.provenance.github, c.provenance.x))}</span>
+                </div>
+                <h3 class="binder-name">${esc(c.characterName)}</h3>
+                <p class="binder-ep">${esc(c.epithet)}</p>
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        d5BinderEl.querySelectorAll('[data-binder-slug]').forEach(btn => {
+          btn.addEventListener('click', () => { state.d5Slug = btn.dataset.binderSlug; renderD5Binder(); renderD5Og(); });
+        });
+      }
+
+      function renderD5Og() {
+        const card = getCardBySlug(state.d5Slug);
+        const uni = UNIVERSE_MAP[card.universe] || UNIVERSES[1];
+        const shareLink = `https://sigil.mistystep.io/c/${encodeURIComponent(card.slug)}`;
+        d5ShareUrl.textContent = `Share URL: ${shareLink}  ·  OG Image: /api/og/${card.slug}.png`;
+
+        const middleBlock = state.d5OgMode === 'spoiler-free'
+          ? `<div class="og-spoiler-seal"><strong>SPOILER-FREE COLLECTOR SLIP</strong><br/>Relic, 3 Flavor Stats, and Fatal Flaw are wax-sealed until opened on sigil.mistystep.io.</div>`
+          : `<div class="og-dense-box"><strong style="color:${uni.plateAccent};">Relic · ${esc(card.signatureRelic.name)}</strong><br/>${esc(card.signatureRelic.lore)}<br/><em style="opacity:0.86;">“${esc(card.flavorQuote)}”</em></div>`;
+
+        d5OgEl.innerHTML = `
+          <div class="og-art">${renderPortraitSvg(card, { uid: 'og-' + fnv1a(card.slug + state.d5OgMode).toString(36) })}</div>
+          <div class="og-copy">
+            <div>
+              <div class="og-top">
+                <span style="color:${uni.plateAccent};font-weight:700;">${esc(uni.label)}</span>
+                <span style="opacity:0.74;">#${esc(card.serial)} · ${esc(formatHandles(card.provenance.github, card.provenance.x))}</span>
+              </div>
+              <div style="font-family:var(--mono);font-size:0.68rem;color:${uni.plateAccent};margin-top:4px;">${esc(card.characterClass)}</div>
+              <h3 class="og-name">${esc(card.characterName)}</h3>
+              <p class="og-ep">${esc(card.epithet)}</p>
+            </div>
+            ${middleBlock}
+            <div class="og-top" style="border-top:1px solid rgba(244,240,230,0.14);padding-top:6px;opacity:0.65;">
+              <span>sigil.mistystep.io</span>
+              <span>${esc(card.provenance.languages.slice(0, 3).join(' · ') || 'Collectible Press')}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      document.querySelectorAll('[data-og-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.d5OgMode = btn.dataset.ogMode;
+          document.querySelectorAll('[data-og-mode]').forEach(b => {
+            const act = b.dataset.ogMode === state.d5OgMode;
+            b.classList.toggle('is-active', act);
+            b.setAttribute('aria-pressed', String(act));
+          });
+          renderD5Og();
+        });
+      });
+
+      document.getElementById('d5-copy-link').addEventListener('click', async () => {
+        const card = getCardBySlug(state.d5Slug);
+        const link = `https://sigil.mistystep.io/c/${encodeURIComponent(card.slug)}`;
+        try { await navigator.clipboard.writeText(link); d5CopyLabel.textContent = 'Link Copied'; }
+        catch { d5CopyLabel.textContent = 'Ready to Copy Below'; }
+        setTimeout(() => { d5CopyLabel.textContent = 'Copy Share Link'; }, 2200);
+      });
+
+      document.getElementById('d5-export-svg').addEventListener('click', () => {
+        const card = getCardBySlug(state.d5Slug);
+        const blob = new Blob([renderPortraitSvg(card, { uid: 'export' })], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `sigil-${card.slug}.svg`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
+      function renderD5Quota() {
+        document.getElementById('d5-quota-hourly').textContent = `${state.simHourlyUsed} / 10 used`;
+        document.getElementById('d5-meter-hourly').style.width = `${Math.min(100, (state.simHourlyUsed / 10) * 100)}%`;
+        document.getElementById('d5-quota-global').textContent = `${state.simGlobalUsed} / 300 ($${state.simSpend.toFixed(2)} / $11.49)`;
+        document.getElementById('d5-meter-global').style.width = `${Math.min(100, (state.simGlobalUsed / 300) * 100)}%`;
+        document.getElementById('d5-sim-spend').textContent = `$${state.simSpend.toFixed(4)}`;
+      }
+
+      document.getElementById('d5-burst-kv').addEventListener('click', () => {
+        state.simHourlyUsed = Math.min(10, state.simHourlyUsed + 1);
+        state.simGlobalUsed = Math.min(300, state.simGlobalUsed + 1);
+        state.simSpend += 0.0383 * 5;
+        renderD5Quota();
+        document.getElementById('d5-burst-log').innerHTML =
+          '<strong style="color:var(--accent-text);">KV Race Leak (Audit #1):</strong> 5 parallel tabs read hourCount=0 simultaneously, fired 5x Helium + Nano Banana 3 calls ($0.1915 spent), then overwrote KV back to 1 (4 uncounted leaks).';
+      });
+
+      document.getElementById('d5-burst-do').addEventListener('click', () => {
+        state.simHourlyUsed = Math.min(10, state.simHourlyUsed + 1);
+        state.simGlobalUsed = Math.min(300, state.simGlobalUsed + 1);
+        state.simSpend += 0.0383;
+        renderD5Quota();
+        document.getElementById('d5-burst-log').innerHTML =
+          '<strong style="color:var(--good);">Durable Object Atomic Lease:</strong> 1 reservation granted upfront, 4 duplicate tabs coalesced onto the singleflight stream ($0.0383 total spent, 0 leaked credits).';
+      });
+
+      /* 13. AUDIT TAB */
+      const auditFiltersEl = document.getElementById('audit-filters');
+      const auditListEl = document.getElementById('audit-list');
+
+      function renderAudit() {
+        const counts = { all: AUDIT_FINDINGS.length, critical: 0, high: 0, medium: 0, low: 0 };
+        AUDIT_FINDINGS.forEach(f => counts[f.severity]++);
+        const opts = [
+          { id: 'all', label: `All (${counts.all})` },
+          { id: 'critical', label: `Critical (${counts.critical})` },
+          { id: 'high', label: `High (${counts.high})` },
+          { id: 'medium', label: `Medium (${counts.medium})` },
+          { id: 'low', label: `Low (${counts.low})` }
+        ];
+        auditFiltersEl.innerHTML = opts.map(o => `
+          <button type="button" class="chip-btn ${state.auditFilter === o.id ? 'is-active' : ''}" aria-pressed="${state.auditFilter === o.id}" data-aud-sev="${o.id}">
+            ${esc(o.label)}
+          </button>
+        `).join('');
+        auditFiltersEl.querySelectorAll('[data-aud-sev]').forEach(btn => {
+          btn.addEventListener('click', () => { state.auditFilter = btn.dataset.audSev; renderAudit(); });
+        });
+
+        const filtered = state.auditFilter === 'all' ? AUDIT_FINDINGS : AUDIT_FINDINGS.filter(f => f.severity === state.auditFilter);
+        auditListEl.innerHTML = filtered.map(f => `
+          <article class="finding-card">
+            <div class="finding-head">
+              <div class="finding-title-wrap">
+                <span class="sev-pill sev-${f.severity}">${esc(f.id)} · ${esc(f.severity)}</span>
+                <h3 class="finding-title">${esc(f.title)}</h3>
+              </div>
+              <span class="meta-pill">${esc(f.category)}</span>
+            </div>
+            <div class="cite-row">${f.cites.map(c => `<span class="cite-badge">${esc(c)}</span>`).join('')}</div>
+            <p class="finding-body">${esc(f.detail)}</p>
+            <p class="finding-fix"><strong>Recommended Fix:</strong> ${esc(f.fix)}</p>
+          </article>
+        `).join('');
+      }
+
+      /* 14. BOOT ALL 6 VIEWS */
+      renderD1Universes();
+      renderD1Presets();
+      renderD1Card(state.d1Card);
+      renderTelemetrySteps([
+        { status: 'done', detail: '3 repos · C/OpenSCAD', ms: '0ms (seeded)' },
+        { status: 'done', detail: 'status=none', ms: '0ms' },
+        { status: 'done', detail: 'The 1590A Fuzz Box', ms: '0ms' },
+        { status: 'done', detail: '4 depth layers · 5:7 locked', ms: '0ms' },
+        { status: 'done', detail: '65ms hitstop ready', ms: 'ready' }
+      ]);
+      renderD2Selector();
+      renderD2Specimen();
+      renderD3GenreSwitch();
+      renderD3CharSwitch();
+      renderD3Cover();
+      renderD4Selectors();
+      renderD4Mixer();
+      renderD5Filters();
+      renderD5Binder();
+      renderD5Og();
+      renderD5Quota();
+      renderAudit();
+    })();
+  </script>
+</body>
+</html>
