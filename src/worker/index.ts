@@ -1,16 +1,18 @@
 import {
   buildDeterministicSlug,
+  canonicalXHandle,
   validateForgeInput,
   type CharacterCard,
   type ForgeRequest,
   type PublicConfig,
 } from '../shared/types'
 import { findShowcaseCard, SHOWCASE_BY_SLUG, SHOWCASE_CARDS } from '../shared/showcase'
-import { fetchGitHubDossier, UpstreamLookupError } from './github'
+import { fetchGitHubDossier, UpstreamLookupError, type GitHubDossier } from './github'
 import { lookupXProfile } from './xLookup'
 import { synthesizeCharacter } from './synthesize'
 import { generatePortrait, type PortraitEnv } from './portrait'
-import { checkGenerationLimit, recordGenerationSuccess } from './rateLimit'
+import type { ForgeQuota } from './entry'
+import { HOURLY_IP_LIMIT, ipFingerprint } from './rateLimit'
 import { cardToOgMeta, defaultOgMeta, injectOgMeta } from './ogHtml'
 import { renderOgCardPng } from './ogImage'
 import { captureServerEvent, reportServerError, type TelemetryEnv } from './telemetry'
@@ -19,6 +21,7 @@ export interface WorkerEnv extends PortraitEnv, TelemetryEnv {
   ASSETS: Fetcher
   PORTRAITS?: R2Bucket
   CACHE?: KVNamespace
+  QUOTA?: DurableObjectNamespace<ForgeQuota>
   GITHUB_TOKEN?: string
   RATE_LIMIT_SALT?: string
   PUBLIC_ORIGIN?: string
@@ -41,9 +44,8 @@ function jsonResponse(data: unknown, status = 200, extraHeaders: Record<string, 
 }
 
 async function shortHash(input: string): Promise<string> {
-  if (!input) return ''
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 8)
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16)
 }
 
 function serialFromSlug(slug: string): string {
@@ -86,6 +88,7 @@ async function handleHealth(env: WorkerEnv): Promise<Response> {
       openRouterConfigured: Boolean(env.OPENROUTER_API_KEY),
       openRouterImageKeyConfigured: Boolean(env.OPENROUTER_IMAGE_API_KEY),
       r2Bound: Boolean(env.PORTRAITS),
+      quotaBound: Boolean(env.QUOTA),
       kvBound: Boolean(env.CACHE),
     },
   })
@@ -137,9 +140,24 @@ async function handleForge(
   env: WorkerEnv,
   ctx: ExecutionContext,
 ): Promise<Response> {
+  // Also bound chunked requests before parsing or normalizing their contents.
+  const reader = request.body?.getReader()
+  if (!reader) return jsonResponse({ error: 'Send a JSON body.' }, 400)
   let body: Partial<ForgeRequest>
   try {
-    body = (await request.json()) as Partial<ForgeRequest>
+    const bytes = new Uint8Array(16 * 1024)
+    let size = 0
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (size + value.length > bytes.length) {
+        await reader.cancel()
+        return jsonResponse({ error: 'Forge requests must fit in 16 KiB.' }, 413)
+      }
+      bytes.set(value, size)
+      size += value.length
+    }
+    body = JSON.parse(new TextDecoder().decode(bytes.subarray(0, size)))
   } catch {
     return jsonResponse({ error: 'Send a JSON body with github, x, and universe.' }, 400)
   }
@@ -150,111 +168,78 @@ async function handleForge(
   }
 
   const { github, x, universe, xContext } = validated.value
-  const contextHash = xContext ? await shortHash(xContext) : ''
-  const cacheKey = `forge:v1:${github}:${x}:${universe}:${contextHash}`
-
-  // 1. Instant hit for pre-seeded showcase cards (when no custom pasted X booster overrides it)
-  if (!contextHash) {
-    const showcaseHit = findShowcaseCard(github, x, universe)
-    if (showcaseHit) {
-      ctx.waitUntil(
-        captureServerEvent(env, 'card_cache_hit', showcaseHit.slug, {
-          universe,
-          showcase: true,
-        }),
-      )
-      return jsonResponse({ card: showcaseHit })
+  if (!xContext) {
+    const showcase = findShowcaseCard(github, x, universe)
+    if (showcase) {
+      ctx.waitUntil(captureServerEvent(env, 'card_cache_hit', showcase.slug, { universe, showcase: true }))
+      return jsonResponse({ card: showcase })
     }
   }
 
-  // 2. Check KV cache by deterministic (github, x, universe, contextHash)
-  if (env.CACHE) {
-    const cachedSlug = await env.CACHE.get(cacheKey)
-    if (cachedSlug) {
-      const cachedCard = await env.CACHE.get(`card:${cachedSlug}`, 'json')
-      if (cachedCard && typeof cachedCard === 'object') {
-        const card = {
-          ...(cachedCard as CharacterCard),
-          provenance: { ...(cachedCard as CharacterCard).provenance, cached: true },
-        }
-        ctx.waitUntil(
-          captureServerEvent(env, 'card_cache_hit', card.slug, {
-            universe,
-            showcase: false,
-          }),
-        )
-        return jsonResponse({ card })
-      }
-    }
-  }
+  const { CACHE, PORTRAITS, QUOTA } = env
+  if (!CACHE) return jsonResponse({ error: 'Card storage is unavailable.' }, 503)
 
-  // 3. Enforce strict per-IP and global daily rate limits BEFORE any paid AI calls
-  //    (read-only pre-check; quota is only consumed once a fresh forge succeeds)
-  const clientIp =
-    request.headers.get('CF-Connecting-IP') ||
-    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
-    'local'
-  const rl = await checkGenerationLimit(
-    env.CACHE,
-    clientIp,
-    env.RATE_LIMIT_SALT || 'sigil-rl-v3',
-  )
-  if (!rl.allowed) {
-    ctx.waitUntil(captureServerEvent(env, 'forge_rate_limited', 'anon', { universe }))
-    return jsonResponse(
-      { error: rl.reason || 'Rate limit reached. Try again later.' },
-      429,
-      {
-        'retry-after': String(rl.retryAfterSeconds),
-        'x-ratelimit-limit': String(rl.limitHourly),
-        'x-ratelimit-remaining': '0',
-      },
-    )
-  }
-
-  // 4. Fetch live public GitHub dossier (with 30m KV cache) and X signals in parallel
-  let ghDossier = null
-  let effectiveX = x
+  let refund: (() => Promise<void>) | undefined
   try {
     const loadGitHub = async () => {
       if (!github) return null
-      const ghKey = `gh:v1:${github}`
-      if (env.CACHE) {
-        const cachedGh = await env.CACHE.get(ghKey, 'json').catch(() => null)
-        if (cachedGh && typeof cachedGh === 'object' && 'login' in cachedGh) {
-          return cachedGh as Awaited<ReturnType<typeof fetchGitHubDossier>>
-        }
-      }
+      const key = `gh:v1:${github}`
+      const cached = await CACHE.get<GitHubDossier>(key, 'json')
+      if (cached?.login) return cached
       const fresh = await fetchGitHubDossier(github, env.GITHUB_TOKEN)
-      if (env.CACHE) {
-        ctx.waitUntil(env.CACHE.put(ghKey, JSON.stringify(fresh), { expirationTtl: 1800 }))
-      }
+      ctx.waitUntil(CACHE.put(key, JSON.stringify(fresh), { expirationTtl: 1800 }))
       return fresh
     }
 
-    const [ghResult, xInitial] = await Promise.all([
-      loadGitHub(),
-      x || xContext ? lookupXProfile(x, xContext) : Promise.resolve(null),
+    // Resolve the identity once. The card key is the cache index, so discovering
+    // an X handle and entering it explicitly cannot create divergent aliases.
+    const discovered = x ? null : await loadGitHub()
+    const effectiveX = x || canonicalXHandle(discovered?.twitterUsername)
+    // The readable prefix alone conflates e.g. GitHub "a-b" and the pair
+    // "a", "@b". Include the full identity even when the prefix is shortened.
+    const fingerprint = await shortHash(JSON.stringify([github, effectiveX, xContext.toLowerCase()]))
+    const slug = buildDeterministicSlug(github, effectiveX, universe, fingerprint)
+    let cached = await CACHE.get<CharacterCard>(`card:${slug}`, 'json')
+    if (!cached && !xContext) {
+      // Old share links combined handles ambiguously. Verify provenance before
+      // reusing one, including cards formerly indexed with a blank X handle.
+      const legacy = buildDeterministicSlug(github, effectiveX, universe)
+      const old = await CACHE.get<CharacterCard>(`card:${legacy}`, 'json')
+      if (old && (old.provenance.github || '').toLowerCase() === github &&
+          canonicalXHandle(old.provenance.x) === effectiveX) {
+        cached = old
+      }
+    }
+    if (cached) {
+      ctx.waitUntil(captureServerEvent(env, 'card_cache_hit', cached.slug, { universe, showcase: false }))
+      return jsonResponse({ card: { ...cached, provenance: { ...cached.provenance, cached: true } } })
+    }
+
+    if (!QUOTA || !PORTRAITS) {
+      return jsonResponse({ error: 'Fresh portraits are temporarily unavailable.' }, 503)
+    }
+    const ip = request.headers.get('CF-Connecting-IP') || 'local'
+    const ipHash = await ipFingerprint(ip, env.RATE_LIMIT_SALT || 'sigil-rl-v3')
+    const quota = QUOTA.getByName('forge')
+    const reservation = await quota.reserve(ipHash, slug)
+    if (!reservation.allowed) {
+      const headers = { 'retry-after': String(reservation.retryAfterSeconds) }
+      if (reservation.status === 409) return jsonResponse({ error: reservation.reason }, 409, headers)
+      ctx.waitUntil(captureServerEvent(env, 'forge_rate_limited', 'anon', { universe }))
+      return jsonResponse({ error: reservation.reason }, 429, {
+        ...headers,
+        'x-ratelimit-limit': String(HOURLY_IP_LIMIT),
+        'x-ratelimit-remaining': '0',
+      })
+    }
+    refund = () => quota.refund(reservation.id)
+    const { remainingHourly } = reservation
+
+    const [ghDossier, xDossier] = await Promise.all([
+      x ? loadGitHub() : discovered,
+      lookupXProfile(effectiveX, xContext),
     ])
-    ghDossier = ghResult
 
-    // If user only provided GitHub and GitHub lists a public twitter_username, note it cleanly
-    let xDossier =
-      xInitial ??
-      (ghDossier?.twitterUsername
-        ? await lookupXProfile(ghDossier.twitterUsername, '')
-        : {
-            handle: '',
-            displayName: '',
-            bio: '',
-            posts: [],
-            pastedContext: '',
-            status: 'none' as const,
-            note: '',
-          })
-    effectiveX = x || xDossier.handle
-
-    // 5. Synthesize real character persona via google/gemini-helium
     const persona = await synthesizeCharacter(
       env.OPENROUTER_API_KEY || '',
       universe,
@@ -262,25 +247,15 @@ async function handleForge(
       xDossier,
     )
 
-    // 6. Generate real full-bleed per-user portrait (Nano Banana 3 primary -> Workers AI FLUX binding)
     const portrait = await generatePortrait(env, universe, persona.visualPrompt)
 
-    const slug = buildDeterministicSlug(github, effectiveX, universe, contextHash)
-    const portraitKey = `portraits/${slug}`
-
-    if (env.PORTRAITS) {
-      await env.PORTRAITS.put(portraitKey, portrait.bytes, {
-        httpMetadata: {
-          contentType: portrait.contentType,
-          cacheControl: 'public, max-age=31536000, immutable',
-        },
-        customMetadata: {
-          slug,
-          universe,
-          imageModel: portrait.imageModel,
-        },
-      })
-    }
+    await PORTRAITS.put(`portraits/${slug}`, portrait.bytes, {
+      httpMetadata: {
+        contentType: portrait.contentType,
+        cacheControl: 'public, max-age=31536000, immutable',
+      },
+      customMetadata: { slug, universe, imageModel: portrait.imageModel },
+    })
 
     const card: CharacterCard = {
       slug,
@@ -314,18 +289,15 @@ async function handleForge(
       },
     }
 
-    if (env.CACHE) {
-      await Promise.all([
-        env.CACHE.put(`card:${slug}`, JSON.stringify(card), { expirationTtl: 60 * 60 * 24 * 30 }),
-        env.CACHE.put(cacheKey, slug, { expirationTtl: 60 * 60 * 24 * 30 }),
-      ])
-      // Maintain recent forged slugs list (best-effort)
-      const prev = ((await env.CACHE.get('gallery:recent', 'json').catch(() => [])) || []) as string[]
-      const next = [slug, ...prev.filter((s) => s !== slug)].slice(0, 12)
-      ctx.waitUntil(env.CACHE.put('gallery:recent', JSON.stringify(next)))
-    }
+    await CACHE.put(`card:${slug}`, JSON.stringify(card), { expirationTtl: 60 * 60 * 24 * 30 })
+    refund = undefined
 
-    const remainingHourly = await recordGenerationSuccess(env.CACHE, rl)
+    // Gallery maintenance must never undo a successful generation.
+    ctx.waitUntil((async () => {
+      const prev = await CACHE.get<string[]>('gallery:recent', 'json')
+      const next = [slug, ...(prev || []).filter(s => s !== slug)].slice(0, 12)
+      await CACHE.put('gallery:recent', JSON.stringify(next))
+    })().catch(() => {}))
 
     ctx.waitUntil(
       captureServerEvent(env, 'card_forged', slug, {
@@ -343,16 +315,19 @@ async function handleForge(
         card,
         rateLimit: {
           remainingHourly,
-          limitHourly: rl.limitHourly,
+          limitHourly: HOURLY_IP_LIMIT,
         },
       },
       200,
       {
-        'x-ratelimit-limit': String(rl.limitHourly),
+        'x-ratelimit-limit': String(HOURLY_IP_LIMIT),
         'x-ratelimit-remaining': String(remainingHourly),
       },
     )
   } catch (err) {
+    if (refund) {
+      await refund().catch(error => reportServerError(env, error, { route: '/api/forge', stage: 'refund' }))
+    }
     if (err instanceof UpstreamLookupError) {
       return jsonResponse({ error: err.message }, err.status)
     }
@@ -403,7 +378,7 @@ async function handleOgImage(
     return new Response('Invalid OG slug', { status: 400 })
   }
 
-  const ogKey = `og/v1/${slug}.png`
+  const ogKey = `og/v2/${slug}.png`
   if (env.PORTRAITS) {
     const cached = await env.PORTRAITS.get(ogKey)
     if (cached) {

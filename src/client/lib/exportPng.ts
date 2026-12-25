@@ -222,8 +222,7 @@ export async function downloadCardPng(card: CharacterCard): Promise<void> {
     const sx = left + idx * (colW + colGap)
     ctx.fillStyle = 'rgba(236, 232, 222, 0.72)'
     ctx.font = '400 17px "IBM Plex Sans", sans-serif'
-    const labelLine = wrapText(ctx, stat.label, colW - 44, 1)[0] || stat.label
-    ctx.fillText(labelLine, sx, y)
+    ctx.fillText(stat.label, sx, y, colW - 44)
 
     ctx.fillStyle = '#F5F1E8'
     ctx.font = '500 24px "IBM Plex Mono", monospace'

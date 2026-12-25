@@ -10,7 +10,7 @@ Sigil is a Cloudflare Workers web press that turns any public GitHub username an
   - Honest public X lookup + optional pasted-posts booster (`xLookup.ts`).
   - Live character synthesis via **`google/gemini-helium`** on OpenRouter (`synthesize.ts`).
   - Live per-user full-bleed portrait generation prioritizing **`google/gemini-nano-banana-3`** on OpenRouter with sanctioned Cloudflare Workers AI (`@cf/black-forest-labs/flux-2-klein-9b`) fallback (`portrait.ts`).
-  - Cloudflare R2 (`PORTRAITS`) + KV (`CACHE`) deterministic caching and hashed per-IP hourly/daily rate limiting (`rateLimit.ts`).
+  - Cloudflare R2 (`PORTRAITS`) and KV (`CACHE`) store portraits and cards by the same canonical slug. One SQLite Durable Object (`QUOTA`) per environment reserves each fresh slug before paid work. A failed forge refunds its reservation. The limits are 10 per IP per UTC hour, 30 per IP per UTC day and 300 per UTC day overall. Concurrent duplicates receive HTTP 409 with a retry interval.
   - Dynamic Open Graph / Twitter Card HTML meta injection on `/c/:slug` with raster `/api/og/:slug.png`.
   - Standalone plain-English `/privacy` and `/terms`, `/api/health`, and optional cookieless PostHog + Sentry hooks.
 
@@ -23,6 +23,14 @@ npm test
 npm run build
 npm run deploy
 ```
+
+Use Node 24 for the test suite. Run `npm run dev:worker` and `npm run dev` in separate terminals after building. Local storage stays on disk and development has no remote Workers AI binding.
+
+### Worker environments
+
+- The default and `--env dev` target `sigil-forge-dev`. Only `npm run deploy` (`--env production`) targets the existing `sigil` Worker and its production storage. Production preview URLs are disabled.
+- `npm run preview:deploy` targets a separate `sigil-forge-preview` Worker. Use separate preview secrets. Wrangler provisions KV and R2 per nonproduction Worker from the binding-only entries. Never copy production identifiers into these entries.
+- The first deployment applies the SQLite class migration. The old KV counters are not imported, so deploy near the UTC day boundary to minimize the one-time quota reset.
 
 ## License
 

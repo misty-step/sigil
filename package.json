@@ -7,12 +7,12 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "dev:worker": "wrangler dev --local --port 8787",
+    "dev:worker": "wrangler dev --env dev --local --port 8787",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "deploy": "npm run build && wrangler deploy --var RELEASE:$(git rev-parse --short HEAD)",
-    "preview:deploy": "npm run build && wrangler versions upload --var RELEASE:$(git rev-parse --short HEAD)"
+    "deploy": "npm run build && wrangler deploy --env production --var RELEASE:$(git rev-parse --short HEAD)",
+    "preview:deploy": "npm run build && wrangler deploy --env preview --var RELEASE:$(git rev-parse --short HEAD)"
   },
   "dependencies": {
     "@misty-step/manaburn": "github:misty-step/manaburn#master",

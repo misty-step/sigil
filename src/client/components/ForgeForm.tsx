@@ -1,5 +1,5 @@
 import React from 'react'
-import { UNIVERSES, type UniverseId } from '@shared/types'
+import { UNIVERSES, X_CONTEXT_LIMIT, type UniverseId } from '@shared/types'
 
 interface ForgeFormProps {
   github: string
@@ -118,7 +118,7 @@ export function ForgeForm({
             id="sigil-x-context"
             name="xContext"
             rows={3}
-            maxLength={1200}
+            maxLength={X_CONTEXT_LIMIT}
             placeholder="X blocks most unauthenticated scrapes. Paste a bio or a couple signature posts so the lore nails their voice."
             value={xContext}
             onChange={(e) => onXContextChange(e.target.value)}

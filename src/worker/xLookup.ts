@@ -1,4 +1,4 @@
-import type { XLookupStatus } from '../shared/types'
+import { canonicalXHandle, cleanProfileText, type XLookupStatus } from '../shared/types'
 
 export interface XDossier {
   handle: string
@@ -81,8 +81,8 @@ export async function lookupXProfile(
   pastedContext: string,
   fetcher: typeof fetch = fetch,
 ): Promise<XDossier> {
-  const cleanHandle = handle.trim().replace(/^@+/, '')
-  const cleanPasted = pastedContext.trim().slice(0, 1200)
+  const cleanHandle = canonicalXHandle(handle)
+  const cleanPasted = cleanProfileText(pastedContext)
 
   if (!cleanHandle) {
     return {
@@ -115,8 +115,8 @@ export async function lookupXProfile(
     if (res.ok) {
       const html = await res.text()
       const parsed = parseSyndicationHtml(html)
-      displayName = parsed.displayName
-      bio = parsed.bio
+      displayName = cleanProfileText(parsed.displayName, 80)
+      bio = cleanProfileText(parsed.bio, 320)
       posts = parsed.posts
     }
   } catch {
@@ -136,7 +136,7 @@ export async function lookupXProfile(
       if (oembedRes.ok) {
         const data = (await oembedRes.json()) as { author_name?: string; html?: string }
         if (data.author_name && data.author_name.toLowerCase() !== cleanHandle.toLowerCase()) {
-          displayName = data.author_name.trim()
+          displayName = cleanProfileText(data.author_name, 80)
         }
         const text = data.html ? stripHtml(data.html) : ''
         if (text && text.length > 25 && !/Tweets by/i.test(text)) {

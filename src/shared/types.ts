@@ -137,12 +137,29 @@ const GITHUB_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/
 const X_RE = /^[a-zA-Z0-9_]{1,15}$/
 
 export function sanitizeHandle(raw: string | undefined): string {
-  if (!raw) return ''
+  if (typeof raw !== 'string') return ''
   let s = raw.trim()
   s = s.replace(/^https?:\/\/(www\.)?(github\.com|x\.com|twitter\.com)\//i, '')
   s = s.replace(/^@+/, '')
   s = s.split(/[/?#]/)[0] || ''
   return s.trim()
+}
+
+export function canonicalXHandle(raw?: string): string {
+  const x = sanitizeHandle(raw).toLowerCase()
+  return X_RE.test(x) ? x : ''
+}
+
+export const X_CONTEXT_LIMIT = 1200
+
+export function cleanProfileText(raw: string, limit = X_CONTEXT_LIMIT): string {
+  return raw.normalize('NFC')
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .slice(0, limit)
+    .replace(/[\ud800-\udbff]$/, '')
+    .trimEnd()
 }
 
 export function validateForgeInput(raw: Partial<ForgeRequest>): {
@@ -152,10 +169,14 @@ export function validateForgeInput(raw: Partial<ForgeRequest>): {
   ok: false
   error: string
 } {
+  if (!raw || typeof raw !== 'object' ||
+      [raw.github, raw.x, raw.xContext].some(value => value !== undefined && typeof value !== 'string')) {
+    return { ok: false, error: 'Handles and pasted X context must be text.' }
+  }
   const github = sanitizeHandle(raw.github).toLowerCase()
-  const x = sanitizeHandle(raw.x).toLowerCase()
+  const x = canonicalXHandle(raw.x)
   const universe = raw.universe
-  const xContext = (raw.xContext ?? '').trim().slice(0, 1200)
+  const xContext = cleanProfileText(raw.xContext ?? '')
 
   if (!github && !x) {
     return { ok: false, error: 'Enter a GitHub username, an X handle, or both to forge a card.' }
@@ -166,13 +187,13 @@ export function validateForgeInput(raw: Partial<ForgeRequest>): {
       error: 'GitHub usernames use letters, numbers, or single hyphens (up to 39 characters).',
     }
   }
-  if (x && !X_RE.test(x)) {
+  if (sanitizeHandle(raw.x) && !x) {
     return {
       ok: false,
       error: 'X handles use letters, numbers, or underscores (up to 15 characters).',
     }
   }
-  if (!universe || !(universe in UNIVERSE_BY_ID)) {
+  if (typeof universe !== 'string' || !Object.hasOwn(UNIVERSE_BY_ID, universe)) {
     return { ok: false, error: 'Choose one of the four genre universes.' }
   }
 
@@ -190,10 +211,10 @@ export function buildDeterministicSlug(
   github: string,
   x: string,
   universe: UniverseId,
-  contextHash = '',
+  fingerprint = '',
 ): string {
   const base = github && x && github !== x ? `${github}-${x}` : github || x
   const safeBase = base.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'wanderer'
-  const suffix = contextHash ? `-${contextHash.slice(0, 6)}` : ''
+  const suffix = fingerprint ? `-${fingerprint.slice(0, 16)}` : ''
   return `${safeBase}-${universe}${suffix}`
 }

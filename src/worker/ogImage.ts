@@ -40,7 +40,7 @@ export async function renderOgCardPng(
       return `
         <div style="display:flex;flex-direction:column;width:196px;">
           <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
-            <span style="font-size:14px;color:rgba(244,240,230,0.74);white-space:nowrap;overflow:hidden;">${esc(s.label.slice(0, 18))}</span>
+            <span style="max-width:164px;font-size:14px;color:rgba(244,240,230,0.74);">${esc(s.label)}</span>
             <span style="font-size:18px;font-weight:700;color:#F6F2E9;">${String(s.value).padStart(2, '0')}</span>
           </div>
           <div style="display:flex;height:6px;width:100%;border-radius:999px;background:rgba(244,240,230,0.16);overflow:hidden;">
