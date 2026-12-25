@@ -249,6 +249,11 @@ async function handleForge(
 
     const portrait = await generatePortrait(env, universe, persona.visualPrompt)
 
+    // A retry may now own the slug. Keep the paid attempt but discard its late result.
+    if (Date.now() >= reservation.expiresAt) {
+      return jsonResponse({ error: 'The forge timed out. Try again to check for a saved card.' }, 504)
+    }
+
     await PORTRAITS.put(`portraits/${slug}`, portrait.bytes, {
       httpMetadata: {
         contentType: portrait.contentType,

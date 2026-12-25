@@ -4,9 +4,10 @@ export const GLOBAL_DAILY_LIMIT = 300
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
+const FORGE_LOCK_MS = 5 * 60_000
 
 export type Reservation =
-  | { allowed: true; id: string; remainingHourly: number }
+  | { allowed: true; id: string; expiresAt: number; remainingHourly: number }
   | { allowed: false; status: 409 | 429; retryAfterSeconds: number; reason: string }
 
 export async function ipFingerprint(ip: string, salt: string, now = Date.now()): Promise<string> {
@@ -39,10 +40,13 @@ export class QuotaLedger {
   reserve(ip: string, slug: string, now = Date.now()): Reservation {
     const day = now - now % DAY
     const hour = now - now % HOUR
+    const lockCutoff = now - FORGE_LOCK_MS
     const { sql } = this.storage
     return this.storage.transactionSync(() => {
       // Keep late-night locks across midnight, without charging the new day.
-      sql.exec('DELETE FROM reservations WHERE started < ?', Math.min(day, now - 5 * 60_000))
+      sql.exec('DELETE FROM reservations WHERE started < ? AND started <= ?', day, lockCutoff)
+      // A crashed Worker may already have incurred a charge. Free only the slug.
+      sql.exec('UPDATE reservations SET slug = NULL WHERE slug = ? AND started <= ?', slug, lockCutoff)
       if (sql.exec('SELECT 1 FROM reservations WHERE slug = ?', slug).toArray().length) {
         return {
           allowed: false,
@@ -71,7 +75,12 @@ export class QuotaLedger {
 
       const id = crypto.randomUUID()
       sql.exec('INSERT INTO reservations (id, slug, ip, started) VALUES (?, ?, ?, ?)', id, slug, ip, now)
-      return { allowed: true, id, remainingHourly: HOURLY_IP_LIMIT - counts.hourly - 1 }
+      return {
+        allowed: true,
+        id,
+        expiresAt: now + FORGE_LOCK_MS,
+        remainingHourly: HOURLY_IP_LIMIT - counts.hourly - 1,
+      }
     })
   }
 

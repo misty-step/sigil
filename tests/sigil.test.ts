@@ -136,6 +136,37 @@ function createQuota() {
 describe('Per-IP rate limiting', () => {
   const now = Date.UTC(2026, 11, 20, 1)
   const hour = 3600000
+  const fiveMinutes = 5 * 60_000
+
+  it('lets one retry take a crashed forge lock after five minutes without erasing usage', t => {
+    const { db, ledger } = createQuota()
+    t.after(() => db.close())
+    const first = ledger.reserve('ip', 'same', now)
+    assert.ok(first.allowed)
+    // Simulate a hard stop: no card was cached and no refund ran.
+    const early = ledger.reserve('other', 'same', now + fiveMinutes - 1)
+    assert.ok(!early.allowed && early.status === 409)
+
+    const retry = ledger.reserve('ip', 'same', now + fiveMinutes)
+    assert.ok(retry.allowed)
+    assert.equal(retry.remainingHourly, HOURLY_IP_LIMIT - 2)
+    ledger.refund(first.id)
+    const duplicate = ledger.reserve('other', 'same', now + fiveMinutes)
+    assert.ok(!duplicate.allowed && duplicate.status === 409)
+  })
+
+  it('keeps a fresh lock across UTC midnight without charging the new day', t => {
+    const { db, ledger } = createQuota()
+    t.after(() => db.close())
+    const midnight = Date.UTC(2026, 11, 21)
+    const start = midnight - 60_000
+    assert.ok(ledger.reserve('ip', 'late', start).allowed)
+    const duplicate = ledger.reserve('ip', 'late', midnight)
+    assert.ok(!duplicate.allowed && duplicate.status === 409)
+    const retry = ledger.reserve('ip', 'late', start + fiveMinutes)
+    assert.ok(retry.allowed)
+    assert.equal(retry.remainingHourly, HOURLY_IP_LIMIT - 1)
+  })
 
   it('enforces hourly per-IP quota on successful forges without storing raw IP addresses', async () => {
     const { db, ledger } = createQuota()
@@ -241,6 +272,29 @@ describe('Fresh forge requests', () => {
     assert.ok(denied.every(r => Number(r.headers.get('retry-after')) > 0))
     assert.equal(prompts.length, HOURLY_IP_LIMIT)
     assert.equal(portraits.length, HOURLY_IP_LIMIT)
+  })
+
+  it('discards a late AI result after another forge has taken the lock', async t => {
+    let now = Date.UTC(2026, 11, 20, 1)
+    t.mock.method(Date, 'now', () => now)
+    const { env, forge, portraits } = fixture(t)
+    const original = env.AI
+    const input = { x: 'slow' }
+    let retry: Response | undefined
+    env.AI = {
+      async run() {
+        now += 5 * 60_000
+        env.AI = original
+        retry = await forge(input)
+        return { image: '/9j/4AAQ' }
+      },
+    }
+    const late = await forge(input)
+    assert.equal(retry?.status, 200)
+    assert.equal(late.status, 504)
+    assert.equal(portraits.length, 1)
+    assert.equal((await forge(input)).status, 200)
+    assert.equal(portraits.length, 1)
   })
 
   for (const explicitFirst of [true, false]) {
