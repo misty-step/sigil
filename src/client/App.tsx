@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createTheme } from '@misty-step/manaburn/theme.mjs'
-import { SHOWCASE_CARDS } from '@shared/showcase'
+import { SHOWCASE_BY_SLUG, SHOWCASE_CARDS } from '@shared/showcase'
 import { validateForgeInput, type CharacterCard, type UniverseId } from '@shared/types'
 import { ApiError, fetchCard, fetchGallery, forgeCard } from './lib/api'
 import { initTelemetry, trackEvent } from './lib/telemetry'
@@ -32,8 +32,21 @@ export function App() {
   const themeCtrlRef = useRef<ReturnType<typeof createTheme> | null>(null)
 
   const [gallery, setGallery] = useState<CharacterCard[]>(() => [...SHOWCASE_CARDS])
-  const [activeCard, setActiveCard] = useState<CharacterCard>(SHOWCASE_CARDS[0])
+  const [activeCard, setActiveCard] = useState<CharacterCard>(() => {
+    const initialPath = normalizePathname(window.location.pathname)
+    if (initialPath.startsWith('/c/')) {
+      try {
+        const slug = decodeURIComponent(initialPath.slice('/c/'.length)).trim().toLowerCase()
+        if (slug && SHOWCASE_BY_SLUG[slug]) return SHOWCASE_BY_SLUG[slug]
+      } catch {
+        // Ignore malformed URI on initial mount; route effect handles 404.
+      }
+    }
+    return SHOWCASE_CARDS[0]
+  })
   const [cardNotFound, setCardNotFound] = useState(false)
+  const galleryRef = useRef<CharacterCard[]>(gallery)
+  galleryRef.current = gallery
 
   const [github, setGithub] = useState('')
   const [xHandle, setXHandle] = useState('')
@@ -92,12 +105,18 @@ export function App() {
       setCardNotFound(false)
       return
     }
-    const slug = decodeURIComponent(pathname.slice('/c/'.length)).trim().toLowerCase()
+    let slug = ''
+    try {
+      slug = decodeURIComponent(pathname.slice('/c/'.length)).trim().toLowerCase()
+    } catch {
+      setCardNotFound(true)
+      return
+    }
     if (!slug) {
       setCardNotFound(true)
       return
     }
-    const localMatch = gallery.find((c) => c.slug === slug)
+    const localMatch = SHOWCASE_BY_SLUG[slug] || galleryRef.current.find((c) => c.slug === slug)
     if (localMatch) {
       setActiveCard(localMatch)
       setUniverse(localMatch.universe)
@@ -119,7 +138,7 @@ export function App() {
     return () => {
       cancelled = true
     }
-  }, [pathname, gallery])
+  }, [pathname])
 
   // Cycle forging status line honestly while AI synthesis & painting run
   useEffect(() => {
