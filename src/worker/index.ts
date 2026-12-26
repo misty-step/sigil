@@ -1,6 +1,7 @@
 import {
   buildDeterministicSlug,
   canonicalXHandle,
+  UNIVERSES,
   validateForgeInput,
   type CharacterCard,
   type ForgeRequest,
@@ -16,6 +17,8 @@ import { HOURLY_IP_LIMIT, ipFingerprint } from './rateLimit'
 import { cardToOgMeta, defaultOgMeta, injectOgMeta } from './ogHtml'
 import { renderOgCardPng } from './ogImage'
 import { captureServerEvent, reportServerError, type TelemetryEnv } from './telemetry'
+import { buildOpenApiSpec } from './openapi'
+import { buildLlmsTxt } from './llms'
 
 export interface WorkerEnv extends PortraitEnv, TelemetryEnv {
   ASSETS: Fetcher
@@ -32,15 +35,34 @@ const SECURITY_HEADERS: Record<string, string> = {
   'referrer-policy': 'strict-origin-when-cross-origin',
 }
 
-function jsonResponse(data: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
-  return Response.json(data, {
-    status,
-    headers: {
-      'cache-control': 'no-store',
-      ...SECURITY_HEADERS,
-      ...extraHeaders,
-    },
-  })
+function jsonResponse(
+  data: unknown,
+  status = 200,
+  extraHeaders: Record<string, string> = {},
+  headOnly = false,
+): Response {
+  const headers = {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    ...SECURITY_HEADERS,
+    ...extraHeaders,
+  }
+  if (headOnly) {
+    return new Response(null, { status, headers })
+  }
+  return new Response(JSON.stringify(data), { status, headers })
+}
+
+function methodNotAllowed(allow: string, message = 'Method not allowed.'): Response {
+  return jsonResponse({ error: message }, 405, { allow })
+}
+
+function safeDecodeSegment(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return null
+  }
 }
 
 async function shortHash(input: string): Promise<string> {
@@ -73,38 +95,59 @@ async function loadCardBySlug(env: WorkerEnv, slug: string): Promise<CharacterCa
   return null
 }
 
-async function handleHealth(env: WorkerEnv): Promise<Response> {
-  return jsonResponse({
-    status: 'ok',
-    app: 'sigil',
-    version: env.APP_VERSION || '1.0.0',
-    release: env.RELEASE || 'dev',
-    timestamp: new Date().toISOString(),
-    capabilities: {
-      github: true,
-      synthesisModel: 'google/gemini-helium',
-      portraitPrimary: 'google/gemini-nano-banana-3',
-      portraitBinding: env.AI ? '@cf/black-forest-labs/flux-2-klein-9b' : null,
-      openRouterConfigured: Boolean(env.OPENROUTER_API_KEY),
-      openRouterImageKeyConfigured: Boolean(env.OPENROUTER_IMAGE_API_KEY),
-      r2Bound: Boolean(env.PORTRAITS),
-      quotaBound: Boolean(env.QUOTA),
-      kvBound: Boolean(env.CACHE),
+async function handleHealth(env: WorkerEnv, headOnly = false): Promise<Response> {
+  return jsonResponse(
+    {
+      ok: true,
+      status: 'ok',
+      app: 'sigil',
+      version: env.APP_VERSION || '1.0.0',
+      release: env.RELEASE || 'dev',
+      timestamp: new Date().toISOString(),
+      links: {
+        openapi: '/openapi.json',
+        llms: '/llms.txt',
+      },
+      capabilities: {
+        github: true,
+        synthesisModel: 'google/gemini-helium',
+        portraitPrimary: 'google/gemini-nano-banana-3',
+        portraitBinding: env.AI ? '@cf/black-forest-labs/flux-2-klein-9b' : null,
+        openRouterConfigured: Boolean(env.OPENROUTER_API_KEY),
+        openRouterImageKeyConfigured: Boolean(env.OPENROUTER_IMAGE_API_KEY),
+        r2Bound: Boolean(env.PORTRAITS),
+        quotaBound: Boolean(env.QUOTA),
+        kvBound: Boolean(env.CACHE),
+      },
     },
-  })
+    200,
+    {},
+    headOnly,
+  )
 }
 
-function handleConfig(env: WorkerEnv): Response {
+function handleConfig(env: WorkerEnv, headOnly = false): Response {
   const config: PublicConfig = {
     version: env.APP_VERSION || '1.0.0',
     posthogKey: env.POSTHOG_KEY || null,
     posthogHost: env.POSTHOG_HOST || 'https://us.i.posthog.com',
     sentryDsn: env.SENTRY_DSN || null,
   }
-  return jsonResponse(config, 200, { 'cache-control': 'public, max-age=300' })
+  return jsonResponse(config, 200, { 'cache-control': 'public, max-age=300' }, headOnly)
 }
 
-async function handleGallery(env: WorkerEnv): Promise<Response> {
+function handleUniverses(headOnly = false): Response {
+  const universes = UNIVERSES.map(({ id, label, shortLabel, tagline, plateAccent }) => ({
+    id,
+    label,
+    shortLabel,
+    tagline,
+    plateAccent,
+  }))
+  return jsonResponse({ universes }, 200, { 'cache-control': 'public, max-age=3600' }, headOnly)
+}
+
+async function handleGallery(env: WorkerEnv, headOnly = false): Promise<Response> {
   const cards: CharacterCard[] = [...SHOWCASE_CARDS]
   const seen = new Set(cards.map((c) => c.slug))
   const recent: CharacterCard[] = []
@@ -132,7 +175,7 @@ async function handleGallery(env: WorkerEnv): Promise<Response> {
     }
   }
 
-  return jsonResponse({ cards, recent }, 200, { 'cache-control': 'public, max-age=30' })
+  return jsonResponse({ cards, recent }, 200, { 'cache-control': 'public, max-age=30' }, headOnly)
 }
 
 async function handleForge(
@@ -378,9 +421,10 @@ async function handleOgImage(
   ctx: ExecutionContext,
   rawSlug: string,
 ): Promise<Response> {
-  const slug = decodeURIComponent(rawSlug).replace(/\.(png|jpg|jpeg|webp)$/i, '').toLowerCase()
+  const decoded = safeDecodeSegment(rawSlug)
+  const slug = decoded ? decoded.replace(/\.(png|jpg|jpeg|webp)$/i, '').toLowerCase() : ''
   if (!/^[a-z0-9_-]{2,96}$/.test(slug)) {
-    return new Response('Invalid OG slug', { status: 400 })
+    return new Response('Invalid OG slug', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } })
   }
 
   const ogKey = `og/v2/${slug}.png`
@@ -444,9 +488,10 @@ async function handlePortrait(
   env: WorkerEnv,
   rawSlug: string,
 ): Promise<Response> {
-  const slug = decodeURIComponent(rawSlug).replace(/\.(png|jpg|jpeg|webp)$/i, '').toLowerCase()
+  const decoded = safeDecodeSegment(rawSlug)
+  const slug = decoded ? decoded.replace(/\.(png|jpg|jpeg|webp)$/i, '').toLowerCase() : ''
   if (!/^[a-z0-9_-]{2,96}$/.test(slug)) {
-    return new Response('Invalid portrait slug', { status: 400 })
+    return new Response('Invalid portrait slug', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } })
   }
 
   // Showcase portraits are served directly from bundled static assets for zero-latency delivery
@@ -458,7 +503,8 @@ async function handlePortrait(
       const headers = new Headers(assetRes.headers)
       headers.set('cache-control', 'public, max-age=86400')
       headers.set('x-content-type-options', 'nosniff')
-      return new Response(assetRes.body, { status: 200, headers })
+      headers.set('referrer-policy', 'strict-origin-when-cross-origin')
+      return new Response(request.method === 'HEAD' ? null : assetRes.body, { status: 200, headers })
     }
   }
 
@@ -470,11 +516,12 @@ async function handlePortrait(
       headers.set('cache-control', 'public, max-age=31536000, immutable')
       headers.set('etag', obj.httpEtag)
       headers.set('x-content-type-options', 'nosniff')
-      return new Response(obj.body, { status: 200, headers })
+      headers.set('referrer-policy', 'strict-origin-when-cross-origin')
+      return new Response(request.method === 'HEAD' ? null : obj.body, { status: 200, headers })
     }
   }
 
-  return new Response('Portrait not found', { status: 404 })
+  return new Response('Portrait not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS } })
 }
 
 async function serveAppHtmlWithMeta(
@@ -529,48 +576,97 @@ export default {
   async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
     const { pathname } = url
-    const isRead = request.method === 'GET' || request.method === 'HEAD'
+    const isHead = request.method === 'HEAD'
+    const isRead = request.method === 'GET' || isHead
+    const origin = env.PUBLIC_ORIGIN || url.origin
+
+    // Machine-readable API spec & agent guide
+    if (pathname === '/openapi.json') {
+      if (!isRead) return methodNotAllowed('GET, HEAD')
+      return jsonResponse(
+        buildOpenApiSpec(origin, env.APP_VERSION || '1.0.0'),
+        200,
+        { 'cache-control': 'public, max-age=300' },
+        isHead,
+      )
+    }
+
+    if (pathname === '/llms.txt') {
+      if (!isRead) return methodNotAllowed('GET, HEAD')
+      const body = buildLlmsTxt(origin, env.APP_VERSION || '1.0.0')
+      return new Response(isHead ? null : body, {
+        status: 200,
+        headers: {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'public, max-age=300',
+          ...SECURITY_HEADERS,
+        },
+      })
+    }
 
     // API routes
-    if (pathname === '/api/health' && isRead) {
-      return handleHealth(env)
+    if (pathname === '/api/health') {
+      if (!isRead) return methodNotAllowed('GET, HEAD')
+      return handleHealth(env, isHead)
     }
 
-    if (pathname === '/api/config' && isRead) {
-      return handleConfig(env)
+    if (pathname === '/api/config') {
+      if (!isRead) return methodNotAllowed('GET, HEAD')
+      return handleConfig(env, isHead)
     }
 
-    if (pathname === '/api/gallery' && isRead) {
-      return handleGallery(env)
+    if (pathname === '/api/universes') {
+      if (!isRead) return methodNotAllowed('GET, HEAD')
+      return handleUniverses(isHead)
     }
 
-    if (pathname === '/api/forge' && request.method === 'POST') {
+    if (pathname === '/api/gallery') {
+      if (!isRead) return methodNotAllowed('GET, HEAD')
+      return handleGallery(env, isHead)
+    }
+
+    if (pathname === '/api/forge') {
+      if (request.method !== 'POST') {
+        return methodNotAllowed('POST', 'Method not allowed. Use POST /api/forge.')
+      }
       return handleForge(request, env, ctx)
     }
 
-    if (pathname.startsWith('/api/card/') && isRead) {
-      const slug = decodeURIComponent(pathname.slice('/api/card/'.length)).replace(/\/+$/, '')
+    if (pathname.startsWith('/api/card/')) {
+      if (!isRead) return methodNotAllowed('GET, HEAD')
+      const decoded = safeDecodeSegment(pathname.slice('/api/card/'.length))
+      if (decoded === null) {
+        return jsonResponse({ error: 'Invalid card slug encoding.' }, 400, {}, isHead)
+      }
+      const slug = decoded.replace(/\/+$/, '')
       const card = await loadCardBySlug(env, slug)
       if (!card) {
-        return jsonResponse({ error: 'Character card not found.' }, 404)
+        return jsonResponse({ error: 'Character card not found.' }, 404, {}, isHead)
       }
-      return jsonResponse({ card }, 200, { 'cache-control': 'public, max-age=60' })
+      return jsonResponse({ card }, 200, { 'cache-control': 'public, max-age=60' }, isHead)
     }
 
-    if (pathname.startsWith('/api/portrait/') && isRead) {
+    if (pathname.startsWith('/api/portrait/')) {
+      if (!isRead) return methodNotAllowed('GET, HEAD')
       const rawSlug = pathname.slice('/api/portrait/'.length)
       return handlePortrait(request, env, rawSlug)
     }
 
-    if (pathname.startsWith('/api/og/') && isRead) {
+    if (pathname.startsWith('/api/og/')) {
+      if (!isRead) return methodNotAllowed('GET, HEAD')
       const rawSlug = pathname.slice('/api/og/'.length)
       return handleOgImage(request, env, ctx, rawSlug)
     }
 
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      return jsonResponse({ error: 'API endpoint not found.' }, 404, {}, isHead)
+    }
+
     // Dynamic OG-injected HTML routes
     if (pathname.startsWith('/c/') && isRead) {
-      const slug = decodeURIComponent(pathname.slice('/c/'.length)).replace(/\/+$/, '')
-      return serveAppHtmlWithMeta(request, env, slug)
+      const decoded = safeDecodeSegment(pathname.slice('/c/'.length))
+      const slug = (decoded ?? '').replace(/\/+$/, '')
+      return serveAppHtmlWithMeta(request, env, slug || 'invalid')
     }
 
     if (pathname === '/' && isRead) {

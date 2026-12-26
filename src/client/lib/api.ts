@@ -13,8 +13,16 @@ export class ApiError extends Error {
 export async function fetchGallery(): Promise<CharacterCard[]> {
   const res = await fetch('/api/gallery', { headers: { Accept: 'application/json' } })
   if (!res.ok) throw new ApiError(res.status, 'Could not load showcase gallery.')
-  const data = (await res.json()) as { cards: CharacterCard[] }
-  return data.cards
+  const data = (await res.json()) as { cards: CharacterCard[]; recent?: CharacterCard[] }
+  const seen = new Set(data.cards.map((c) => c.slug))
+  const merged = [...data.cards]
+  for (const item of data.recent ?? []) {
+    if (!seen.has(item.slug)) {
+      seen.add(item.slug)
+      merged.push(item)
+    }
+  }
+  return merged
 }
 
 export async function fetchCard(slug: string): Promise<CharacterCard> {

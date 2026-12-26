@@ -19,6 +19,8 @@
     "run_worker_first": [
       "/",
       "/api/*",
+      "/openapi.json",
+      "/llms.txt",
       "/c/*",
       "/privacy",
       "/privacy/",

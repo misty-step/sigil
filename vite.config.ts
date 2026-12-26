@@ -19,6 +19,8 @@ export default defineConfig({
     proxy: {
       '/api': 'http://127.0.0.1:8787',
       '/c': 'http://127.0.0.1:8787',
+      '/openapi.json': 'http://127.0.0.1:8787',
+      '/llms.txt': 'http://127.0.0.1:8787',
     },
   },
 })
