@@ -185,7 +185,7 @@ textarea {
 
 .hero-title em {
   font-style: italic;
-  color: var(--mb-accent);
+  color: var(--mb-accent-text);
 }
 
 .hero-copy {
@@ -530,20 +530,27 @@ textarea {
 .sigil-card-top-scrim {
   position: absolute;
   inset: 0 0 auto 0;
-  height: 84px;
-  background: linear-gradient(to bottom, rgba(10, 12, 17, 0.84), rgba(10, 12, 17, 0));
+  height: 92px;
+  background: linear-gradient(
+    to bottom,
+    rgba(13, 16, 22, 0.95) 0%,
+    rgba(13, 16, 22, 0.92) 58%,
+    rgba(13, 16, 22, 0.45) 80%,
+    rgba(13, 16, 22, 0) 100%
+  );
   pointer-events: none;
 }
 
 .sigil-card-bottom-scrim {
   position: absolute;
   inset: auto 0 0 0;
-  height: 158px;
+  height: 162px;
   background: linear-gradient(
     to bottom,
     rgba(13, 16, 22, 0) 0%,
-    rgba(13, 16, 22, 0.72) 44%,
-    #0D1016 96%
+    rgba(13, 16, 22, 0.56) 22%,
+    rgba(13, 16, 22, 0.92) 35%,
+    #0D1016 68%
   );
   pointer-events: none;
 }
@@ -601,7 +608,7 @@ textarea {
 .sigil-card-handles {
   font-family: var(--mb-mono);
   font-size: 0.75rem;
-  color: rgba(244, 240, 230, 0.78);
+  color: #E6E1D6;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -614,10 +621,10 @@ textarea {
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--plate-accent);
-  background: rgba(13, 16, 22, 0.72);
+  background: rgba(13, 16, 22, 0.92);
   padding: 2px 8px;
   border-radius: 9999px;
-  border: 1px solid rgba(244, 240, 230, 0.18);
+  border: 1px solid rgba(244, 240, 230, 0.22);
   flex-shrink: 0;
 }
 
@@ -766,7 +773,14 @@ textarea {
 /* Use the plate width here, including when the desktop bench narrows. */
 @container (max-width: 410px) {
   .sigil-card-bottom-scrim {
-    height: 110px;
+    height: 132px;
+    background: linear-gradient(
+      to bottom,
+      rgba(13, 16, 22, 0) 0%,
+      rgba(13, 16, 22, 0.56) 20%,
+      rgba(13, 16, 22, 0.92) 32%,
+      #0D1016 66%
+    );
   }
 
   .sigil-card-portrait {
@@ -1109,7 +1123,7 @@ textarea {
   font-variant-numeric: tabular-nums;
   font-size: 0.75rem;
   color: #F4F0E6;
-  background: rgba(13, 16, 22, 0.76);
+  background: rgba(13, 16, 22, 0.9);
   padding: 2px 8px;
   border-radius: 9999px;
 }

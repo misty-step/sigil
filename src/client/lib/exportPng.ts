@@ -148,12 +148,14 @@ export async function downloadCardPng(card: CharacterCard): Promise<void> {
   const drawY = innerY + Math.min(0, (artHeight - drawH) * 0.2)
   ctx.drawImage(img, drawX, drawY, drawW, drawH)
 
-  // Quiet top scrim for universe + serial legibility
-  const topGrad = ctx.createLinearGradient(0, innerY, 0, innerY + 160)
-  topGrad.addColorStop(0, 'rgba(11, 13, 17, 0.86)')
-  topGrad.addColorStop(1, 'rgba(11, 13, 17, 0)')
+  // Quiet top scrim for universe + serial + handle legibility
+  const topGrad = ctx.createLinearGradient(0, innerY, 0, innerY + 184)
+  topGrad.addColorStop(0, 'rgba(13, 16, 22, 0.95)')
+  topGrad.addColorStop(0.58, 'rgba(13, 16, 22, 0.92)')
+  topGrad.addColorStop(0.8, 'rgba(13, 16, 22, 0.45)')
+  topGrad.addColorStop(1, 'rgba(13, 16, 22, 0)')
   ctx.fillStyle = topGrad
-  ctx.fillRect(innerX, innerY, innerW, 160)
+  ctx.fillRect(innerX, innerY, innerW, 184)
 
   // Rich lower editorial plate scrim (keeps subject in upper half clear)
   const scrimTop = plateStartY - 190
@@ -176,7 +178,7 @@ export async function downloadCardPng(card: CharacterCard): Promise<void> {
   ctx.fillText(`#${card.serial}`, right, innerY + 34)
   ctx.textAlign = 'left'
 
-  ctx.fillStyle = 'rgba(236, 232, 222, 0.78)'
+  ctx.fillStyle = '#E6E1D6'
   ctx.font = '400 20px "IBM Plex Mono", monospace'
   ctx.fillText(formatHandleSummary(card.provenance.github, card.provenance.x), left, innerY + 66)
 
