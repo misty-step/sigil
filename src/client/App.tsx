@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createTheme } from '@misty-step/manaburn/theme.mjs'
 import { SHOWCASE_BY_SLUG, SHOWCASE_CARDS } from '@shared/showcase'
+import { cardTitle, PAGE_TITLES } from '@shared/titles'
 import { validateForgeInput, type CharacterCard, type UniverseId } from '@shared/types'
 import { ApiError, fetchCard, fetchGallery, forgeCard } from './lib/api'
 import { initTelemetry, trackEvent } from './lib/telemetry'
@@ -278,6 +279,15 @@ export function App() {
     }
     return 'notfound' as const
   }, [pathname, cardNotFound])
+
+  // pushState does not update the tab. Keep the server title while a deep link loads.
+  useEffect(() => {
+    if (routeView !== 'studio' || pathname === '/') {
+      document.title = PAGE_TITLES[routeView]
+    } else if (pathname.toLowerCase() === activeCard.shareUrl) {
+      document.title = cardTitle(activeCard)
+    }
+  }, [routeView, pathname, activeCard])
 
   return (
     <div className="sigil-shell">

@@ -9,11 +9,12 @@ const output = process.argv[2]
 if (output) await mkdir(output, { recursive: true })
 
 async function check(browser, width, height, colorScheme) {
-  const page = await browser.newPage({
+  const options = {
     viewport: { width, height }, colorScheme,
     isMobile: width === 390, hasTouch: width === 390,
     permissions: ['clipboard-read', 'clipboard-write'],
-  })
+  }
+  const page = await browser.newPage(options)
   const errors = []
   let documents = 0
   page.on('pageerror', err => errors.push(err.message))
@@ -24,6 +25,12 @@ async function check(browser, width, height, colorScheme) {
     if (output) await page.screenshot({ path: join(output, `${width}-${colorScheme}-${name}.png`) })
   }
   const position = () => page.evaluate(() => scrollY)
+  // Wait for layout and scroll anchoring after filtering or history navigation.
+  const center = target => target.evaluate(async el => {
+    el.scrollIntoView({ block: 'center', behavior: 'instant' })
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return scrollY
+  })
   const studio = page.locator('.hero-right')
   const preview = page.getByRole('dialog')
   const missing = await page.request.get(origin + '/assets/missing-f3c9129f.js')
@@ -64,19 +71,21 @@ async function check(browser, width, height, colorScheme) {
   await page.locator('.sigil-cta-primary').click()
   await page.waitForURL(origin + '/c/torvalds-dark-high-fantasy')
 
+  const linusTitle = 'Linus Torvalds — Sovereign of the Obsidian Kernel | Sigil'
+  assert.equal(await page.title(), linusTitle)
   const space = page.getByRole('tab', { name: 'Space Opera' })
-  await space.evaluate(el => el.scrollIntoView({ block: 'center' }))
-  const filterY = await position()
+  const filterY = await center(space)
   await space.click()
   assert.equal(await space.getAttribute('aria-selected'), 'true')
   assert.equal(await position(), filterY)
   const tile = page.locator('.gallery-card').filter({ hasText: 'Mitchell Hashimoto' })
-  await tile.evaluate(el => el.scrollIntoView({ block: 'center' }))
-  const y = await position()
+  const y = await center(tile)
   await tile.press('Enter')
   await preview.locator('img').evaluate(img => img.decode())
   const url = origin + '/c/mitchellh-sci-fi-space-opera'
   assert.equal(page.url(), url)
+  const mitchellTitle = 'Mitchell Hashimoto — Warden of the Vouched Guild | Sigil'
+  assert.equal(await page.title(), mitchellTitle)
   assert.equal(await position(), y)
   assert.ok(await preview.evaluate(el => el.scrollWidth <= el.clientWidth))
   const { width: w, height: h } = await preview.locator('article').boundingBox()
@@ -84,7 +93,20 @@ async function check(browser, width, height, colorScheme) {
   await screenshot('gallery')
   await preview.getByText('Copy Share Link').click()
   await preview.getByText('Link Copied').waitFor()
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), url)
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  assert.equal(copied, url)
+  const reopened = await browser.newPage(options)
+  await reopened.goto(copied)
+  await reopened.locator('.hero-right img').evaluate(img => img.decode())
+  assert.equal(await reopened.title(), mitchellTitle)
+  assert.equal(await reopened.locator('meta[property="og:title"]').getAttribute('content'), mitchellTitle)
+  assert.equal(await reopened.locator('.hero-right .sigil-card-serial').textContent(), '#002')
+  assert.equal(
+    await reopened.locator('.hero-right img').getAttribute('src'),
+    await preview.locator('img').getAttribute('src'),
+  )
+  await reopened.close()
+  await page.bringToFront()
   const download = page.waitForEvent('download')
   await preview.getByText('Download PNG').click()
   const png = await readFile(await (await download).path())
@@ -97,15 +119,16 @@ async function check(browser, width, height, colorScheme) {
   assert.equal(await page.locator('#sigil-github').inputValue(), 'mitchellh')
   await page.goBack()
   await studio.getByText('Linus Torvalds').waitFor()
+  assert.equal(await page.title(), linusTitle)
   await page.goForward()
   await studio.getByText('Mitchell Hashimoto').waitFor()
+  assert.equal(await page.title(), mitchellTitle)
 
   // Moving from a long repository list to a short one at the end of the grid
   // used to clamp the page's scroll range, even with the dialog open.
   await page.getByRole('tab', { name: 'All' }).click()
   for (const card of await page.locator('.gallery-card').all()) {
-    await card.evaluate(el => el.scrollIntoView({ block: 'center' }))
-    const before = await position()
+    const before = await center(card)
     if (width === 390) await card.tap()
     else await card.click()
     await preview.locator('img').evaluate(img => img.decode())

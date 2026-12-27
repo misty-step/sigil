@@ -7,6 +7,7 @@ import {
   type ForgeRequest,
   type PublicConfig,
 } from '../shared/types'
+import { PAGE_TITLES } from '../shared/titles'
 import { findShowcaseCard, SHOWCASE_BY_SLUG, SHOWCASE_CARDS } from '../shared/showcase'
 import { fetchGitHubDossier, UpstreamLookupError, type GitHubDossier } from './github'
 import { lookupXProfile } from './xLookup'
@@ -554,7 +555,7 @@ async function serveAppHtmlWithMeta(
     } else {
       status = 404
       meta = {
-        title: 'This sigil burned off — Sigil',
+        title: PAGE_TITLES.notfound,
         description: 'We could not find that character card. Forge a fresh one from any GitHub or X handle.',
         imageUrl: `${origin}/api/og/torvalds-dark-high-fantasy.png`,
         canonicalUrl: `${origin}/c/${encodeURIComponent(cardSlug)}`,
@@ -688,7 +689,7 @@ export default {
         request,
         env,
         undefined,
-        'Privacy Policy — Sigil',
+        PAGE_TITLES.privacy,
         'Plain-English privacy policy for Sigil: what public GitHub and X data is read, how portraits are cached, and how IP rate limiting works.',
       )
     }
@@ -698,7 +699,7 @@ export default {
         request,
         env,
         undefined,
-        'Terms of Use — Sigil',
+        PAGE_TITLES.terms,
         'Plain-English terms of use for Sigil, the Misty Step character portrait press.',
       )
     }
