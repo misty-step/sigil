@@ -1,3 +1,4 @@
+import { cardTitle, PAGE_TITLES } from '../shared/titles'
 import { UNIVERSE_BY_ID, type CharacterCard } from '../shared/types'
 
 function escapeHtml(value: string): string {
@@ -18,7 +19,7 @@ export interface OgMeta {
 
 export function cardToOgMeta(card: CharacterCard, origin: string): OgMeta {
   const universe = UNIVERSE_BY_ID[card.universe]?.label || 'Sigil'
-  const title = `${card.characterName} — ${card.epithet} | Sigil`
+  const title = cardTitle(card)
   const description = `${card.characterClass} (${universe}). Relic: ${card.signatureRelic.name}. "${card.flavorQuote}"`
   return {
     title,
@@ -31,7 +32,7 @@ export function cardToOgMeta(card: CharacterCard, origin: string): OgMeta {
 
 export function defaultOgMeta(origin: string, showcaseSlug = 'torvalds-dark-high-fantasy'): OgMeta {
   return {
-    title: 'Sigil — Dramatic X & GitHub Character Portrait Press',
+    title: PAGE_TITLES.studio,
     description:
       'Enter an X handle or GitHub username, choose a genre universe, and forge a custom collectible character card with live AI lore and original portrait art.',
     imageUrl: `${origin}/api/og/${encodeURIComponent(showcaseSlug)}.png`,
