@@ -59,12 +59,15 @@ export function Gallery({ cards, activeSlug, onSelectCard }: GalleryProps) {
               type="button"
               className={`gallery-card ${isCurrent ? 'is-current' : ''}`}
               onClick={() => onSelectCard(card)}
+              aria-haspopup="dialog"
               aria-pressed={isCurrent}
             >
               <div className="gallery-card-media">
                 <img
                   src={card.portraitUrl}
                   alt={`${card.characterName} — ${card.epithet}`}
+                  loading="lazy"
+                  fetchPriority="low"
                   decoding="async"
                 />
                 <span className="gallery-card-serial">#{card.serial}</span>

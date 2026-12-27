@@ -40,7 +40,7 @@ export function defaultOgMeta(origin: string, showcaseSlug = 'torvalds-dark-high
   }
 }
 
-export function injectOgMeta(html: string, meta: OgMeta): string {
+export function injectOgMeta(html: string, meta: OgMeta, portraitUrl?: string): string {
   const title = escapeHtml(meta.title)
   const desc = escapeHtml(meta.description)
   const img = escapeHtml(meta.imageUrl)
@@ -48,6 +48,7 @@ export function injectOgMeta(html: string, meta: OgMeta): string {
   const cardType = meta.cardType || 'summary_large_image'
 
   const tags = [
+    ...(portraitUrl ? [`<link rel="preload" as="image" fetchpriority="high" href="${escapeHtml(portraitUrl)}" />`] : []),
     `<title>${title}</title>`,
     `<meta name="description" content="${desc}" />`,
     `<link rel="canonical" href="${url}" />`,
@@ -70,9 +71,9 @@ export function injectOgMeta(html: string, meta: OgMeta): string {
   if (markerRe.test(html)) {
     return html.replace(
       markerRe,
-      `<!-- SIGIL_OG_META_START -->\n    ${tags}\n    <!-- SIGIL_OG_META_END -->`,
+      () => `<!-- SIGIL_OG_META_START -->\n    ${tags}\n    <!-- SIGIL_OG_META_END -->`,
     )
   }
 
-  return html.replace('</head>', `    ${tags}\n  </head>`)
+  return html.replace('</head>', () => `    ${tags}\n  </head>`)
 }

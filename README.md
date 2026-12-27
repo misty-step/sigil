@@ -48,3 +48,8 @@ For the deployed revision, repeat the [gallery release check](automations/card-r
 with the pinned Supercortex `scripts/live-feel-probe.mjs` and Chrome. Use
 `npm run build` then `npm run dev:worker` for local checks of the built site,
 asset headers and seeded cards on port 8787.
+
+With that local Worker running and Google Chrome installed, run
+`npm run test:chrome -- /tmp/sigil-shots` to exercise the cached forge,
+gallery, keyboard focus, scroll, history, clipboard and PNG export at both
+sizes in both themes. Omit the output directory to skip saving screenshots.

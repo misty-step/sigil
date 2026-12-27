@@ -441,8 +441,10 @@ async function handleOgImage(
     }
   }
 
-  const card = await loadCardBySlug(env, slug)
-  const portrait = await loadPortraitBytes(request, env, slug)
+  const [card, portrait] = await Promise.all([
+    loadCardBySlug(env, slug),
+    loadPortraitBytes(request, env, slug),
+  ])
   if (!card || !portrait) {
     return new Response('OG image not found', { status: 404 })
   }
@@ -515,6 +517,11 @@ async function handlePortrait(
       headers.set('content-type', obj.httpMetadata?.contentType || 'image/jpeg')
       headers.set('cache-control', 'public, max-age=31536000, immutable')
       headers.set('etag', obj.httpEtag)
+      const validators = request.headers.get('if-none-match')?.split(',') ?? []
+      if (validators.some(tag => tag.trim() === '*' || tag.trim().replace(/^W\//, '') === obj.httpEtag)) {
+        await obj.body.cancel()
+        return new Response(null, { status: 304, headers })
+      }
       headers.set('x-content-type-options', 'nosniff')
       headers.set('referrer-policy', 'strict-origin-when-cross-origin')
       return new Response(request.method === 'HEAD' ? null : obj.body, { status: 200, headers })
@@ -533,14 +540,15 @@ async function serveAppHtmlWithMeta(
 ): Promise<Response> {
   const origin = new URL(request.url).origin
   const indexUrl = new URL('/index.html', request.url)
-  const assetRes = await env.ASSETS.fetch(new Request(indexUrl.toString()))
-  const html = await assetRes.text()
+  const [html, card] = await Promise.all([
+    env.ASSETS.fetch(new Request(indexUrl)).then(response => response.text()),
+    cardSlug ? loadCardBySlug(env, cardSlug) : null,
+  ])
 
   let meta = defaultOgMeta(origin)
   let status = 200
 
   if (cardSlug) {
-    const card = await loadCardBySlug(env, cardSlug)
     if (card) {
       meta = cardToOgMeta(card, origin)
     } else {
@@ -561,7 +569,9 @@ async function serveAppHtmlWithMeta(
     }
   }
 
-  const rendered = injectOgMeta(html, meta)
+  // Discover the actual hero alongside CSS and JS, including on deep links.
+  const hero = cardSlug ? card : pageTitle ? null : SHOWCASE_CARDS[0]
+  const rendered = injectOgMeta(html, meta, hero?.portraitUrl)
   return new Response(rendered, {
     status,
     headers: {
@@ -693,7 +703,13 @@ export default {
       )
     }
 
-    // Static assets + SPA fallback
-    return env.ASSETS.fetch(request)
+    // Missing bundles must never cache the SPA shell under an immutable URL.
+    const asset = await env.ASSETS.fetch(request)
+    if (!isRead || asset.status !== 404) return asset
+    if (pathname.startsWith('/assets/')) {
+      return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
+    }
+    const shell = await env.ASSETS.fetch(new Request(new URL('/index.html', url)))
+    return new Response(isHead ? null : shell.body, { status: 404, headers: shell.headers })
   },
 }

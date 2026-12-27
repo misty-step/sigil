@@ -25,6 +25,16 @@ function normalizePathname(raw: string): string {
   return raw.replace(/\/+$/, '') || '/'
 }
 
+// Only explicit navigation (e.g. Remix) should take the reader away from the gallery.
+function focusField(id: string) {
+  const field = document.getElementById(id)
+  field?.focus({ preventScroll: true })
+  field?.scrollIntoView({
+    block: 'center',
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  })
+}
+
 export function App() {
   const [pathname, setPathname] = useState<string>(() => normalizePathname(window.location.pathname))
   const [themeMode, setThemeMode] = useState<ThemeMode>('system')
@@ -44,6 +54,8 @@ export function App() {
     }
     return SHOWCASE_CARDS[0]
   })
+  const previewRef = useRef<HTMLDialogElement>(null)
+  const [preview, setPreview] = useState<CharacterCard | null>(null)
   const [cardNotFound, setCardNotFound] = useState(false)
   const galleryRef = useRef<CharacterCard[]>(gallery)
   galleryRef.current = gallery
@@ -93,6 +105,7 @@ export function App() {
   // Sync browser back/forward navigation
   useEffect(() => {
     const onPop = () => {
+      previewRef.current?.close()
       setPathname(normalizePathname(window.location.pathname))
     }
     window.addEventListener('popstate', onPop)
@@ -180,7 +193,7 @@ export function App() {
       })
       if (!check.ok) {
         setFormError(check.error)
-        document.getElementById('sigil-github')?.focus()
+        document.getElementById('sigil-github')?.focus({ preventScroll: true })
         return
       }
 
@@ -244,7 +257,8 @@ export function App() {
       window.history.pushState({}, '', card.shareUrl)
       setPathname(card.shareUrl)
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setPreview(card)
+    previewRef.current?.showModal()
   }
 
   const handleOpenBoosterForCard = (card: CharacterCard) => {
@@ -252,10 +266,8 @@ export function App() {
     setXHandle(card.provenance.x || '')
     setUniverse(card.universe)
     setShowBooster(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    setTimeout(() => {
-      document.getElementById('sigil-x-context')?.focus()
-    }, 250)
+    previewRef.current?.close()
+    requestAnimationFrame(() => focusField('sigil-x-context'))
   }
 
   const routeView = useMemo(() => {
@@ -269,7 +281,7 @@ export function App() {
 
   return (
     <div className="sigil-shell">
-      <HalftoneBg resolvedTheme={resolvedTheme} />
+      <HalftoneBg resolvedTheme={resolvedTheme} paused={!!preview || isForging} />
 
       <Header
         currentPath={pathname}
@@ -329,6 +341,37 @@ export function App() {
             activeSlug={activeCard.slug}
             onSelectCard={handleSelectGalleryCard}
           />
+
+          <dialog
+            ref={previewRef}
+            className="gallery-preview"
+            aria-label="Inspect card"
+            onClose={() => setPreview(null)}
+          >
+            <div className="preview-controls">
+              <button type="button" className="filter-pill" onClick={() => previewRef.current?.close()}>
+                Close
+              </button>
+              <button
+                type="button"
+                className="filter-pill"
+                onClick={() => {
+                  previewRef.current?.close()
+                  focusField('sigil-github')
+                }}
+              >
+                Remix at the press
+              </button>
+            </div>
+            {preview && (
+              <SigilCard
+                card={preview}
+                isForging={false}
+                forgingStep=""
+                onOpenBoosterForCard={handleOpenBoosterForCard}
+              />
+            )}
+          </dialog>
         </main>
       )}
 

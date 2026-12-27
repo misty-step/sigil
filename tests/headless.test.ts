@@ -709,6 +709,48 @@ describe('Headless-by-Default OpenAPI 3.1, /llms.txt, and live Worker contract',
     assertMatchesSchema(spec, '#/components/schemas/ErrorResponse', await unknownApi.json())
   })
 
+  it('preloads only the requested plate and keeps changeable HTML out of immutable storage', async () => {
+    const env = makeEnv()
+    const get = (path: string) => worker.fetch(new Request('https://sigil.mistystep.io' + path), env, createExecCtx())
+    for (const [path, card] of [['/', SHOWCASE_CARDS[0]], [SHOWCASE_CARDS[1].shareUrl, SHOWCASE_CARDS[1]]] as const) {
+      const response = await get(path)
+      assert.doesNotMatch(response.headers.get('cache-control') ?? '', /immutable/)
+      const links = (await response.text()).match(/<link rel="preload"[^>]+>/g)
+      assert.equal(links?.length, 1)
+      assert.ok(links?.[0].includes(`href="${card.portraitUrl}"`))
+    }
+    for (const path of ['/privacy', '/terms', '/c/expired']) {
+      assert.doesNotMatch(await (await get(path)).text(), /rel="preload"/)
+    }
+  })
+
+  it('revalidates immutable R2 portraits without sending the image twice', async () => {
+    const bucket = createMemoryR2()
+    const env = makeEnv({ PORTRAITS: bucket })
+    await bucket.put('portraits/test-card', new Uint8Array([1, 2, 3]))
+    const read = (validator: string, method = 'GET') => worker.fetch(
+      new Request('https://sigil.mistystep.io/api/portrait/test-card', {
+        method, headers: { 'If-None-Match': validator },
+      }),
+      env,
+      createExecCtx(),
+    )
+    const fresh = await read('"old"')
+    assert.equal(fresh.status, 200)
+    assert.equal((await fresh.arrayBuffer()).byteLength, 3)
+    const etag = fresh.headers.get('etag')
+    assert.ok(etag)
+    for (const method of ['GET', 'HEAD']) {
+      for (const validator of [etag, '*', `"old", W/${etag}`]) {
+        const response = await read(validator, method)
+        assert.equal(response.status, 304)
+        assert.equal(response.body, null)
+        assert.equal(response.headers.get('etag'), etag)
+        assert.equal(response.headers.get('cache-control'), 'public, max-age=31536000, immutable')
+      }
+    }
+  })
+
   it('handles /api/portrait/:slug and /api/og/:slug media and error cases cleanly', async () => {
     const r2 = createMemoryR2()
     const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
