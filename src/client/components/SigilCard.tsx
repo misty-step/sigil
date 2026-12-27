@@ -118,6 +118,7 @@ export function SigilCard({ card, isForging, forgingStep, onOpenBoosterForCard }
                 src={card.portraitUrl}
                 alt={`Illustrated ${universe?.label || ''} character portrait for ${card.characterName}`}
                 className="sigil-card-portrait"
+                fetchPriority="high"
                 decoding="async"
               />
               <div className="sigil-card-top-scrim" aria-hidden="true" />

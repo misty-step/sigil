@@ -1,0 +1,4 @@
+trigger = "release"
+action = "Match /api/health to the release on HTTPS. In Chrome open /c/torvalds-dark-high-fantasy, filter the gallery, inspect Mitchell, save the PNG and reopen the copied address. Compare title, serial, portrait, API card and social preview. Replay the studio Live Feel probe on .gallery-card:nth-child(2) and .filter-pill:nth-child(4) separately."
+fence = "Use an isolated session and read-only showcase routes. No fresh generation, real posts or production writes. A local pass alone leaves the deployed check open."
+proof = "Keep the URL, revision, 1440px and 390×844 captures, PNG dimensions, cold and warm TTFB, parallel request timings, immutable headers, conditional 304s and five-second traces. Compare absolute scroll positions even when pushState changes the path. Flag reloads, jumps and feedback at or above 100 ms."

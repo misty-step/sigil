@@ -56,6 +56,9 @@ textarea {
 }
 
 .sigil-field-canvas {
+  mask-image: radial-gradient(circle, black 1px, transparent 1.4px);
+  mask-size: 5px 5px;
+  image-rendering: pixelated;
   width: 100%;
   height: 100%;
   display: block;
@@ -350,6 +353,8 @@ textarea {
 }
 
 .universe-pill.is-selected {
+  /* Confirm the choice immediately, while the tint settles. */
+  transition-property: background-color, transform;
   border-color: var(--mb-accent);
   background: color-mix(in srgb, var(--mb-accent) 10%, var(--mb-canvas));
 }
@@ -991,6 +996,10 @@ textarea {
 
 .card-provenance-strip {
   display: flex;
+  align-content: start;
+  overflow-wrap: anywhere;
+  /* Two lines for repository names and one for the edition. */
+  min-height: calc(3lh + 6px);
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px 12px;
@@ -1000,8 +1009,42 @@ textarea {
   padding: 0 4px;
 }
 
+/* Inspect a plate without losing the filtered grid or its scroll position. */
+html:has(.gallery-preview[open]) {
+  overflow: hidden;
+  overflow-anchor: none;
+}
+
+.gallery-preview {
+  width: min(482px, calc(100% - 16px));
+  max-width: none;
+  max-height: calc(100dvh - 16px);
+  overscroll-behavior: contain;
+  padding: 0 16px 16px;
+  border: var(--mb-hairline);
+  border-radius: var(--mb-card-radius);
+  color: var(--mb-ink);
+  background: var(--mb-canvas);
+}
+
+.gallery-preview::backdrop {
+  background: rgb(10 12 16 / 70%);
+}
+
+.preview-controls {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  padding-block: 8px;
+  background: var(--mb-canvas);
+}
+
 /* Showcase Gallery */
 .gallery-section {
+  /* A single filtered row must still fit below the filter the user pressed. */
+  min-height: 100svh;
   display: flex;
   flex-direction: column;
   gap: var(--mb-gap-sections);
@@ -1390,6 +1433,11 @@ textarea {
     gap: 12px;
   }
 
+  .forge-input,
+  .forge-textarea {
+    font-size: 1rem;
+  }
+
   .forge-inputs {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -1428,6 +1476,10 @@ textarea {
 
   .gallery-grid {
     grid-template-columns: 1fr;
+  }
+
+  .gallery-preview {
+    padding-inline: 7px;
   }
 
   .card-x-notice {

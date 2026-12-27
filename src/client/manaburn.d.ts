@@ -19,6 +19,7 @@ declare module '@misty-step/manaburn/field.mjs' {
   ): {
     setTheme(to: 'light' | 'dark', origin?: [number, number] | null): void
     setForm(to: 'organic' | 'currents' | 'caustics' | 'bloom' | 'cinders'): void
+    pause(on: boolean): void
     tune(opts: Record<string, number>): void
     destroy(): void
   }

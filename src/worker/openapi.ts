@@ -391,8 +391,21 @@ export function buildOpenApiSpec(origin = 'https://sigil.mistystep.io', version 
               },
               example: 'torvalds-dark-high-fantasy',
             },
+            {
+              name: 'If-None-Match',
+              in: 'header',
+              description: 'Revalidate a stored R2 portrait against a previous ETag.',
+              schema: { type: 'string' },
+            },
           ],
           responses: {
+            '304': {
+              description: 'The stored portrait still matches the supplied validator.',
+              headers: {
+                ETag: { schema: { type: 'string' } },
+                'Cache-Control': { $ref: '#/components/headers/CacheControlPublic' },
+              },
+            },
             '200': {
               description: 'Portrait image bytes.',
               headers: {

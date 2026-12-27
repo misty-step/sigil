@@ -1,0 +1,4 @@
+trigger = "promise"
+action = "On a Sigil intent change reaching master, read the supplied diff, affected IDs, mapped walks and design references. Trace each change through the press, headless API and shared card. Reconcile any gaps and exercise all pre-existing routes and tests."
+fence = "Keep the promises, walks, original capabilities, legacy links and tests intact. Join existing work for the same change. Use isolated storage and fixture providers. No paid calls, posts or deployment."
+proof = "Tie the revision and changed IDs to observed behavior, typecheck, complete test and build results. Record any untested live dependency separately."
