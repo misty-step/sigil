@@ -35,3 +35,16 @@ Use Node 24 for the test suite. Run `npm run dev:worker` and `npm run dev` in se
 ## License
 
 [MIT](LICENSE)
+
+## Overmind
+
+[Numbered promises](intent/sigil-character-portrait-v1.md) use stable
+`filename/number` IDs. The [design contract](intent/design/contract.md) is
+swappable. [Pack selection and Sigil orders](automations/) live alongside
+[scheduled visitor walks](automations/simulacra/). Check committed IDs with
+`hands inspect . /path/to/supercortex`. An assigned walk still needs an observed result.
+
+For the deployed revision, repeat the [gallery release check](automations/card-roundtrip.toml)
+with the pinned Supercortex `scripts/live-feel-probe.mjs` and Chrome. Use
+`npm run build` then `npm run dev:worker` for local checks of the built site,
+asset headers and seeded cards on port 8787.

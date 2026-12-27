@@ -1,0 +1,4 @@
+trigger = "pre-stage"
+action = "Replay the complete Node 24 suite with special attention to duplicate reservations, expired locks, late writes, refunds, UTC limits, legacy identity matching and environment isolation. Check that the four showcase quick picks still avoid paid generation."
+fence = "Use local SQLite, disposable KV and R2 and stub providers only. Never reset live counters or touch production bindings."
+proof = "Record the revision, suite totals, duplicate and retry outcomes, counters before and after expiry and any missing evidence for limits/1 through limits/3."

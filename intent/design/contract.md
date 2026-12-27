@@ -35,3 +35,20 @@ theme:
 - **Anatomy:** Quiet header strip (universe, tabular serial, handles), dramatic full-bleed portrait, editorial serif nameplate & class, 3 tabular flavor stats with hairline bars, Signature Relic tied to a real repo, Fatal Flaw, italic Flavor Quote, and quiet provenance line.
 - **Tactile Motion:** Pointer-driven 3D micro-tilt (`<= 5.5deg`) with subtle specular sheen on fine pointers; disabled automatically under `prefers-reduced-motion: reduce` and touch devices; zero layout shift across state changes.
 - **Anti-Slop Guardrails:** Zero eyebrow kickers, zero `<select>` or emoji theme pickers (uses Manaburn System/Light/Dark icon cycle button), zero decorative arrows (`→`, `↗`) on buttons/links, zero left-stripe cards, `>= 44px` mobile tap targets, custom Manaburn 404 (`This sigil burned off.`), and full keyboard navigation.
+
+## Changing the register
+
+Keep the [press](../sigil-character-portrait-v1.md), [controls](../studio.md),
+[gallery](../gallery.md) and [sharing](../sharing.md) usable with a different
+skin. Type, color, spacing, surface treatments and motion tuning move together.
+A reskin leaves promise numbers, genres, card data, permalinks, export sizes,
+API behavior and visitor goals intact.
+
+Open Marmalade's [Linear](https://linear.app) original with `overmind look ref-linear`.
+Borrow the fine separation between adjacent dark planes and the contrast of
+the active control. Apply those to the plate edges and universe selection.
+Compare the same Mitchell Hashimoto plate in Light against
+`overmind look thing-06hb2pj7p3k7cgol` for the balance of press and portrait.
+Keep the improved scrim and legible handles over the helmet. Check the
+interactive halftone behind the quiet areas, the resting card and the selected
+gallery detail at 1440px and 390×844, in both palettes and with motion reduced.
